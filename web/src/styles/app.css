@@ -135,7 +135,6 @@ body {
   padding: 28px 32px 48px;
 }
 
-/* Header */
 .topbar {
   display: flex;
   flex-wrap: wrap;
@@ -214,7 +213,6 @@ body {
   color: var(--ink-muted);
 }
 
-/* Theme segmented control */
 [data-slot="segmented-control"] {
   position: relative;
   display: inline-flex;
@@ -263,7 +261,6 @@ body {
   font-weight: 500;
 }
 
-/* Alert banners */
 .banners {
   display: flex;
   flex-direction: column;
@@ -294,7 +291,6 @@ body {
   background: rgba(0, 0, 0, 0.07);
 }
 
-/* Main two-column workspace */
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
@@ -311,7 +307,6 @@ body {
   min-width: 0;
 }
 
-/* Buttons */
 [data-slot="button"] {
   display: inline-flex;
   align-items: center;
@@ -396,7 +391,6 @@ body {
   opacity: 1;
 }
 
-/* Focus rings (>= 3:1 contrast) */
 :is(
   [data-slot="button"],
   [data-slot="select-trigger"],
@@ -410,7 +404,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Drop Zone */
 .dropzone {
   position: relative;
   display: flex;
@@ -464,7 +457,6 @@ body {
   margin: 0;
 }
 
-/* Queue panel */
 .panel-head {
   display: flex;
   align-items: baseline;
@@ -581,7 +573,6 @@ body {
   margin: 0;
 }
 
-/* Progress bar */
 [data-slot="progress"] {
   display: flex;
   flex-direction: column;
@@ -628,7 +619,6 @@ body {
   }
 }
 
-/* Dark terminal log panel */
 .term {
   border-radius: var(--radius-lg);
   border: 1px solid var(--term-border);
@@ -746,7 +736,6 @@ body {
   }
 }
 
-/* Right column editorial sections */
 .section-card {
   display: flex;
   flex-direction: column;
@@ -781,7 +770,6 @@ body {
   color: var(--ink);
 }
 
-/* Field & Select */
 [data-slot="field"] {
   display: flex;
   flex-direction: column;
@@ -870,7 +858,6 @@ body {
   background: var(--border);
 }
 
-/* Model status boxes */
 .model-box {
   display: flex;
   flex-direction: column;
@@ -926,7 +913,7 @@ body {
   font-size: 11.5px;
   color: var(--ink-muted);
   margin: 0;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .model-box.is-loaded .model-box-detail {
@@ -950,7 +937,6 @@ body {
   gap: 8px;
 }
 
-/* Output section */
 .output-path-row {
   display: flex;
   align-items: center;
@@ -1037,7 +1023,6 @@ body {
   margin: 0;
 }
 
-/* Dialog */
 [data-slot="dialog-backdrop"] {
   position: fixed;
   inset: 0;
@@ -1106,7 +1091,6 @@ body {
   cursor: pointer;
 }
 
-/* Toasts */
 [data-slot="toast-region"] {
   position: fixed;
   right: 20px;
@@ -1158,7 +1142,6 @@ body {
   opacity: 0.9;
 }
 
-/* Responsive */
 @media (max-width: 860px) {
   .shell {
     padding: 20px 18px 40px;
@@ -1170,7 +1153,6 @@ body {
   }
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
