@@ -2,6 +2,10 @@
 
 Fast offline batch transcription CLI for audio and video recordings, powered by [`transcribe.cpp`](https://github.com/handy-computer/transcribe.cpp) and GGUF ASR models (such as NVIDIA Parakeet, Whisper, SenseVoice, and others supported by `transcribe.cpp`).
 
+![parakeet-batch UI: the default model is loaded, an mp3 and an mp4 are added, queued, transcribed, and saved as .txt and .srt](docs/demo.gif)
+
+Run `parakeet-batch` (after `./setup.sh`) to open this window. It finds your models automatically.
+
 ## Features
 
 - **Offline-first at runtime** — zero third-party Python runtime dependencies (pure Python stdlib + `ctypes` bindings to `libtranscribe`); optional one-click GGUF downloads and verified prebuilt engine fetches only touch the network when you ask.
@@ -237,3 +241,38 @@ Set `PARAKEET_TEST_MODEL=/path/to/model.gguf` to point the integration smoke tes
 - Speaker diarization is not included.
 - Transcripts are named after the input file, so two inputs with the same name (e.g. `a/talk.mp3` and `b/talk.mp3`) sent to the same output folder overwrite each other's transcript.
 - On the first Metal run after a reboot or shader cache reset, macOS compiles Metal pipelines (~5–6s one-time startup overhead).
+
+## Changelog
+
+Commits on `feature/ui` since `main`, newest first.
+
+**One-command launch and demo**
+
+- *(this commit)* docs: add the UI demo GIF and this changelog
+- `eb3a40f` cli: open the UI on bare `parakeet-batch`, move guided mode to `parakeet-batch cli`
+
+**Prebuilt engine, model catalog, setup scripts and Svelte UI**
+
+- `0e0ef05` web, ui: polish model path wrapping and clean CSS comments
+- `ba810d8` docs: document simplified dependencies, setup scripts, model downloads, and Svelte UI
+- `4f1207e` web, ui: implement Svelte 5 + ui-sdk editorial/terminal UI and build static assets
+- `6226c36` setup: add interactive cross-platform `setup.sh` and `setup.ps1`
+- `f724661` models, ui: add curated GGUF catalog, resumable downloads, model load state, and log API
+- `77a30e2` engine, deps: add prebuilt `fetch-engine`, `doctor` check, and simplify packaging
+
+**transcribe.cpp 0.6.0 and front-end framework**
+
+- `840826c` web: set up Svelte 5 + Vite + TypeScript front end with ui-sdk
+- `e07068f` web: remove the React front-end scaffold (owner asked for Svelte instead)
+- `00c4f97` web: set up React 19 + Vite + TypeScript front end with ui-sdk
+- `9311b09` engine: support transcribe.cpp 0.6.0 prebuilt libraries
+
+**Drag-and-drop UI**
+
+- `1b1af50` ui: stop cleanly on repeated Ctrl+C / SIGTERM
+- `8f154a4` docs: document the drag-and-drop UI and why it is a local web UI
+- `9481fd8` packaging: bundle UI in the single-file binary, open it on double-click
+- `42dd340` tests: cover UI server, job queue, dialogs and `ui` CLI dispatch
+- `c0dfdac` ui: add drag-and-drop front end (vanilla HTML/CSS/JS, no build step)
+- `939447f` ui: add local web UI backend (stdlib HTTP server, job queue, native pickers)
+- `ee5b5eb` cli: expose `transcribe_one` with a progress hook and `output_paths_for`
