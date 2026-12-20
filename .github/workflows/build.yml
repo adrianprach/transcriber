@@ -1,0 +1,39 @@
+# Builds one self-contained `parakeet-batch` executable per platform.
+# Run manually (Actions tab -> "Build binaries" -> Run workflow) or by pushing a tag like v0.2.0,
+# which also attaches the files to a GitHub Release.
+name: Build binaries
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14          # Apple Silicon, Metal GPU
+          - os: ubuntu-22.04      # Linux x86_64 (glibc 2.35+)
+          - os: ubuntu-22.04-arm  # Linux arm64
+          - os: windows-2022      # Windows x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Build
+        run: uv run --python 3.12 --with pyinstaller --with imageio-ffmpeg python scripts/build_binary.py
+      - name: Smoke test
+        shell: bash
+        run: ./dist/parakeet-batch-* --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parakeet-batch-${{ matrix.os }}
+          path: dist/parakeet-batch-*
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: dist/parakeet-batch-*

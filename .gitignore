@@ -1,0 +1,14 @@
+# Built C++ engine and staged native dylibs
+transcribe.cpp/
+src/parakeet_batch/_native/
+
+# Python build/test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+.DS_Store
