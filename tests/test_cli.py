@@ -149,3 +149,40 @@ def test_no_args_with_tty_starts_interactive_mode(monkeypatch) -> None:
     monkeypatch.setattr(interactive, "run_interactive", lambda opts, cli_model=None: 5)
     assert cli.main([]) == 5
     assert calls == []
+
+
+def test_other_subcommands_dispatch(tmp_path: Path, monkeypatch) -> None:
+    from parakeet_batch import doctor, fetch_engine
+
+    monkeypatch.chdir(tmp_path)
+    seen: list[tuple[str, list[str]]] = []
+    monkeypatch.setattr(fetch_engine, "main", lambda argv=None: (seen.append(("fetch-engine", list(argv or []))) or 11))
+    monkeypatch.setattr(doctor, "main", lambda argv=None: (seen.append(("doctor", list(argv or []))) or 12))
+    assert cli.main(["fetch-engine", "--dry-run"]) == 11
+    assert cli.main(["doctor", "--json"]) == 12
+    assert seen == [("fetch-engine", ["--dry-run"]), ("doctor", ["--json"])]
+
+    import sys
+    import types
+
+    fake_catalog = types.ModuleType("parakeet_batch.catalog")
+    fake_catalog.main = lambda argv=None: (seen.append(("download-model", list(argv or []))) or 13)
+    monkeypatch.setitem(sys.modules, "parakeet_batch.catalog", fake_catalog)
+    assert cli.main(["download-model", "--list"]) == 13
+    assert seen[-1] == ("download-model", ["--list"])
+
+
+def test_file_named_doctor_is_treated_as_input(tmp_path: Path, monkeypatch) -> None:
+    from parakeet_batch import doctor
+
+    called: list = []
+    monkeypatch.setattr(doctor, "main", lambda argv=None: (called.append(argv) or 99))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "doctor").write_bytes(b"audio")
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"GGUF")
+    seen: dict = {}
+    monkeypatch.setattr(cli, "transcribe_files", lambda inputs, opts: (seen.update(inputs=list(inputs)) or 0))
+    assert cli.main(["doctor", "--model", str(model)]) == 0
+    assert called == []
+    assert seen["inputs"] == [(tmp_path / "doctor").resolve()]

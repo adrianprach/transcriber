@@ -180,7 +180,8 @@ def find_library(override: Path | None = None) -> Path:
     searched = "\n  - ".join(str(c) for c in candidates)
     raise FileNotFoundError(
         f"Could not find {lib_name}. Searched:\n  - {searched}\n"
-        "Run ./scripts/build_engine.sh to compile transcribe.cpp and stage the native libraries."
+        "Run `parakeet-batch fetch-engine` (or `./setup.sh` / `.\\setup.ps1`) to download the prebuilt engine,\n"
+        "or `./scripts/build_engine.sh` to compile transcribe.cpp from source."
     )
 
 

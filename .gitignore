@@ -1,6 +1,7 @@
 # Built C++ engine and staged native dylibs
 transcribe.cpp/
 src/parakeet_batch/_native/
+src/parakeet_batch/_native.bak-*/
 
 # Python build/test artifacts
 __pycache__/

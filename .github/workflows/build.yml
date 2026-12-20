@@ -22,8 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
+      # Node is not needed in CI because the built UI in src/parakeet_batch/ui/static/ is committed.
+      # Prebuilt transcribe.cpp libraries are fetched directly, so no C++ toolchain/MSVC is needed either.
       - name: Build
         run: uv run --python 3.12 --with pyinstaller --with imageio-ffmpeg python scripts/build_binary.py
       - name: Smoke test

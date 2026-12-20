@@ -94,8 +94,9 @@ def find_ffmpeg() -> str:
     found = shutil.which("ffmpeg")
     if found is None:
         raise RuntimeError(
-            "ffmpeg not found. Install it (macOS: 'brew install ffmpeg', Linux: 'apt install ffmpeg', "
-            "Windows: 'winget install ffmpeg') or set PARAKEET_FFMPEG=/path/to/ffmpeg."
+            "ffmpeg not found. Run `./setup.sh` (macOS/Linux) or `.\\setup.ps1` (Windows), "
+            "install it manually (macOS: 'brew install ffmpeg', Linux: 'sudo apt install ffmpeg', "
+            "Windows: 'winget install Gyan.FFmpeg'), or set PARAKEET_FFMPEG=/path/to/ffmpeg."
         )
     return found
 
