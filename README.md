@@ -250,9 +250,14 @@ Set `PARAKEET_TEST_MODEL=/path/to/model.gguf` to point the integration smoke tes
 
 Commits on `main` since the baseline (`9262ef5`), newest first.
 
+**Paper / Graphite restyle**
+
+- *(this commit)* docs: add the restyle to the changelog
+- `8eeebf1` web, ui: restyle to Paper/Graphite themes with a blue accent and Inter
+
 **Repository cleanup and merge**
 
-- *(this commit)* repo: stop tracking `.claude/` and `AGENTS.md`, refresh changelog hashes
+- `8030a91` repo: stop tracking `.claude/` and `AGENTS.md`, refresh changelog hashes
 - `4931ac2` Merge pull request #1 from adrianprach/feature/ui
 - `3ec51c8` gitignore: ignore secrets, GGUF models, and local recordings/transcripts in the repo root
 
