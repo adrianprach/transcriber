@@ -146,27 +146,11 @@ else
   fi
 fi
 
-# 3. Python project environment + CLI command
+# 3. Python project environment
 echo ""
 if have uv; then
   echo "Project environment:"
-  if (( DRY_RUN )); then
-    echo "  [dry-run] Would run: uv sync"
-    if have parakeet-batch; then
-      echo "✓ parakeet-batch command: $(command -v parakeet-batch)"
-    else
-      echo "  [dry-run] Would offer: uv tool install --force --reinstall ."
-    fi
-  else
-    run_step "Set up/refresh the project .venv with uv sync?" uv sync || true
-    if have parakeet-batch; then
-      echo "✓ parakeet-batch command: $(command -v parakeet-batch)"
-    else
-      if run_step "Install global user command 'parakeet-batch' via uv tool?" uv tool install --force --reinstall .; then
-        uv tool update-shell >/dev/null 2>&1 || true
-      fi
-    fi
-  fi
+  run_step "Set up/refresh the project .venv with uv sync?" uv sync || true
 else
   echo "Skipping uv sync until uv is installed."
 fi
@@ -195,7 +179,32 @@ else
   fi
 fi
 
-# 5. Optional Node.js + pnpm (only needed to edit/rebuild web/)
+# 5. The `parakeet-batch` command, usable from any folder.
+# Installed after the engine step because uv tool copies src/parakeet_batch/_native/ at install time;
+# reinstalling on every run keeps the command in sync with this checkout.
+echo ""
+NEW_SHELL_NOTE=""
+if have uv; then
+  echo "Command:"
+  if have parakeet-batch; then
+    echo "  Current: $(command -v parakeet-batch)"
+  fi
+  if run_step "Install/refresh the 'parakeet-batch' command for your user (runs from any folder)?" uv tool install --force --reinstall .; then
+    if (( ! DRY_RUN )); then
+      uv tool update-shell >/dev/null 2>&1 || true
+      if have parakeet-batch; then
+        echo "✓ parakeet-batch command: $(command -v parakeet-batch)"
+      else
+        NEW_SHELL_NOTE="$(uv tool dir --bin 2>/dev/null || echo "$HOME/.local/bin")"
+        echo "✓ parakeet-batch installed in ${NEW_SHELL_NOTE} (open a new terminal so it is on your PATH)"
+      fi
+    fi
+  fi
+else
+  echo "Skipping the parakeet-batch command until uv is installed."
+fi
+
+# 6. Optional Node.js + pnpm (only needed to edit/rebuild web/)
 if (( WITH_UI_DEV )); then
   echo ""
   echo "Optional UI development tools (only needed to modify web/):"
@@ -238,7 +247,7 @@ if (( WITH_UI_DEV )); then
   fi
 fi
 
-# 6. Default GGUF model
+# 7. Default GGUF model
 echo ""
 if (( NO_MODEL )); then
   echo "Skipping default model check (--no-model)."
@@ -282,12 +291,18 @@ fi
 
 cat <<'EOF'
 
-How to launch:
-  uv run parakeet-batch ui         # drag-and-drop web UI (opens in your browser)
-  uv run parakeet-batch            # guided interactive mode in the terminal
-  uv run parakeet-batch FILE...    # direct CLI transcription
-  uv run parakeet-batch doctor     # verify environment readiness
+How to launch (from any folder):
+  parakeet-batch                # drag-and-drop UI (opens in your browser; Ctrl+C stops it)
+  parakeet-batch cli            # guided interactive mode in the terminal
+  parakeet-batch FILE...        # transcribe files directly
+  parakeet-batch doctor         # verify environment readiness
+EOF
+if [[ -n "$NEW_SHELL_NOTE" ]]; then
+  echo "  (Open a new terminal first so ${NEW_SHELL_NOTE} is on your PATH.)"
+fi
+cat <<'EOF'
 
+Running from source without installing: uv run parakeet-batch (in this folder).
 End users do not need Node.js — the built Svelte UI ships inside the Python package.
 To edit the UI in web/, run: ./setup.sh --with-ui-dev
 EOF

@@ -89,7 +89,7 @@ def _check_engine() -> dict[str, Any]:
             "required": True,
             "detail": "libtranscribe not found",
             "fix": (
-                f"Run `uv run parakeet-batch fetch-engine` (or `{_setup_hint()}`). "
+                f"Run `parakeet-batch fetch-engine` (or `{_setup_hint()}`). "
                 "To compile from source instead, run `./scripts/build_engine.sh`."
             ),
         }
@@ -152,7 +152,7 @@ def _check_default_model(config_path: Path | None = None) -> dict[str, Any]:
             "ok": False,
             "required": True,
             "detail": f"saved default model not found: {candidate}",
-            "fix": "Run `uv run parakeet-batch download-model --set-default` or `parakeet-batch --choose-model`.",
+            "fix": "Run `parakeet-batch download-model --set-default` or `parakeet-batch --choose-model`.",
         }
     return {
         "id": "model",
@@ -160,8 +160,8 @@ def _check_default_model(config_path: Path | None = None) -> dict[str, Any]:
         "required": True,
         "detail": "no default model configured",
         "fix": (
-            "Run `uv run parakeet-batch download-model --set-default` "
-            "(or pick a local .gguf via `parakeet-batch --choose-model` or `parakeet-batch ui`)."
+            "Run `parakeet-batch download-model --set-default` "
+            "(or pick a local .gguf in the UI with `parakeet-batch`, or `parakeet-batch --choose-model`)."
         ),
     }
 

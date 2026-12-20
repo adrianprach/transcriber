@@ -884,7 +884,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 pass
 
     print(f"parakeet-batch UI running at {server.url} (Ctrl+C to stop)", flush=True)
-    if not args.no_browser:
+    no_browser = args.no_browser or os.environ.get("PARAKEET_UI_NO_BROWSER", "").strip().lower() in ("1", "true", "yes")
+    if not no_browser:
         try:
             webbrowser.open(server.url)
         except Exception:

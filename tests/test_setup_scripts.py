@@ -50,15 +50,39 @@ def test_setup_sh_dry_run_makes_no_changes(tmp_path: Path, flags: list[str]) -> 
     if "--help" in flags:
         assert "Usage: ./setup.sh" in proc.stdout
     else:
-        assert "How to launch:" in proc.stdout
-        assert "parakeet-batch ui" in proc.stdout
+        launch = proc.stdout.split("How to launch (from any folder):", 1)[1]
+        assert "\n  parakeet-batch  " in launch
+        assert "parakeet-batch cli" in launch
+        assert "uv run parakeet-batch ui" not in launch
+        assert "uv run parakeet-batch (in this folder)" in launch
+        if shutil.which("uv", path=env["PATH"]):
+            assert "Would run: uv tool install --force --reinstall ." in proc.stdout
+
+
+def test_setup_sh_installs_command_after_engine_fetch() -> None:
+    text = SETUP_SH.read_text(encoding="utf-8")
+    assert text.index("uv run parakeet-batch fetch-engine") < text.index("uv tool install --force --reinstall .")
 
 
 def test_setup_ps1_contract_and_balanced_braces() -> None:
     assert SETUP_PS1.is_file()
     text = SETUP_PS1.read_text(encoding="utf-8")
-    for token in ("-Yes", "-DryRun", "-Check", "-WithUiDev", "-NoModel", "fetch-engine", "download-model", "parakeet-batch ui"):
+    for token in (
+        "-Yes",
+        "-DryRun",
+        "-Check",
+        "-WithUiDev",
+        "-NoModel",
+        "fetch-engine",
+        "download-model",
+        "How to launch (from any folder):",
+        "  parakeet-batch                # drag-and-drop UI",
+        "parakeet-batch cli",
+        "uv tool install --force --reinstall .",
+    ):
         assert token in text, f"missing {token} in setup.ps1"
+    assert "uv run parakeet-batch ui" not in text
+    assert text.index("uv run parakeet-batch fetch-engine") < text.index("uv tool install --force --reinstall .")
     # Lightweight sanity check for balanced braces outside comments/heredocs.
     assert text.count("{") == text.count("}")
     assert text.count("(") == text.count(")")

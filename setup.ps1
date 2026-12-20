@@ -114,31 +114,13 @@ if (Test-Command "ffmpeg") {
     }
 }
 
-# 3. Python environment + CLI tool
+# 3. Python environment
 Write-Host ""
 if (Test-Command "uv") {
     Write-Host "Project environment:"
-    if ($IsDryRun) {
-        Write-Host "  [dry-run] Would run: uv sync"
-        if (Test-Command "parakeet-batch") {
-            Write-Host "[ok] parakeet-batch command: $((Get-Command parakeet-batch).Source)"
-        } else {
-            Write-Host "  [dry-run] Would offer: uv tool install --force --reinstall ."
-        }
-    } else {
-        Invoke-Step "Set up/refresh the project .venv with uv sync?" "uv sync" {
-            uv sync
-        } | Out-Null
-        if (Test-Command "parakeet-batch") {
-            Write-Host "[ok] parakeet-batch command: $((Get-Command parakeet-batch).Source)"
-        } else {
-            if (Invoke-Step "Install user command 'parakeet-batch' via uv tool?" "uv tool install --force --reinstall ." {
-                uv tool install --force --reinstall .
-            }) {
-                uv tool update-shell 2>$null | Out-Null
-            }
-        }
-    }
+    Invoke-Step "Set up/refresh the project .venv with uv sync?" "uv sync" {
+        uv sync
+    } | Out-Null
 } else {
     Write-Host "Skipping uv sync until uv is installed."
 }
@@ -164,7 +146,34 @@ if ($SkipEngine) {
     }
 }
 
-# 5. Optional Node.js + pnpm (only needed to edit/rebuild web/)
+# 5. The `parakeet-batch` command, usable from any folder.
+# Installed after the engine step because uv tool copies src\parakeet_batch\_native\ at install time;
+# reinstalling on every run keeps the command in sync with this checkout.
+Write-Host ""
+$newShellNote = ""
+if (Test-Command "uv") {
+    Write-Host "Command:"
+    if (Test-Command "parakeet-batch") {
+        Write-Host "  Current: $((Get-Command parakeet-batch).Source)"
+    }
+    $installed = Invoke-Step "Install/refresh the 'parakeet-batch' command for your user (runs from any folder)?" "uv tool install --force --reinstall ." {
+        uv tool install --force --reinstall .
+    }
+    if ($installed -and -not $IsDryRun) {
+        uv tool update-shell 2>$null | Out-Null
+        if (Test-Command "parakeet-batch") {
+            Write-Host "[ok] parakeet-batch command: $((Get-Command parakeet-batch).Source)"
+        } else {
+            $newShellNote = (uv tool dir --bin 2>$null)
+            if (-not $newShellNote) { $newShellNote = Join-Path $HOME ".local\bin" }
+            Write-Host "[ok] parakeet-batch installed in $newShellNote (open a new terminal so it is on your PATH)"
+        }
+    }
+} else {
+    Write-Host "Skipping the parakeet-batch command until uv is installed."
+}
+
+# 6. Optional Node.js + pnpm (only needed to edit/rebuild web/)
 if ($WithUiDev) {
     Write-Host ""
     Write-Host "Optional UI development tools (only needed to modify web/):"
@@ -212,7 +221,7 @@ if ($WithUiDev) {
     }
 }
 
-# 6. Default GGUF model
+# 7. Default GGUF model
 Write-Host ""
 if ($NoModel) {
     Write-Host "Skipping default model check (-NoModel)."
@@ -249,12 +258,18 @@ if ($NoModel) {
 
 Write-Host @"
 
-How to launch:
-  uv run parakeet-batch ui         # drag-and-drop web UI (opens in your browser)
-  uv run parakeet-batch            # guided interactive mode in the terminal
-  uv run parakeet-batch FILE...    # direct CLI transcription
-  uv run parakeet-batch doctor     # verify environment readiness
+How to launch (from any folder):
+  parakeet-batch                # drag-and-drop UI (opens in your browser; Ctrl+C stops it)
+  parakeet-batch cli            # guided interactive mode in the terminal
+  parakeet-batch FILE...        # transcribe files directly
+  parakeet-batch doctor         # verify environment readiness
+"@
+if ($newShellNote) {
+    Write-Host "  (Open a new terminal first so $newShellNote is on your PATH.)"
+}
+Write-Host @"
 
+Running from source without installing: uv run parakeet-batch (in this folder).
 End users do not need Node.js — the built Svelte UI ships inside the Python package.
 To edit the UI in web/, run: .\setup.ps1 -WithUiDev
 "@

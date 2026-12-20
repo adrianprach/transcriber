@@ -750,12 +750,17 @@ def test_main_prints_url_and_respects_no_browser(monkeypatch, env, capsys) -> No
     monkeypatch.setattr(ui_server, "create_server", create)
     monkeypatch.setattr(ui_server.UIServer, "serve_forever", fake_serve)
     monkeypatch.setattr(ui_server.webbrowser, "open", lambda url: opened.append(url))
+    monkeypatch.delenv("PARAKEET_UI_NO_BROWSER", raising=False)
 
     assert ui_server.main(["--no-browser"]) == 0
     assert opened == []
     out = capsys.readouterr().out
     assert f"http://127.0.0.1:{created[0].port}/?t={created[0].token}" in out
 
+    assert ui_server.main([]) == 0
+    assert opened == [created[1].url]
+
+    monkeypatch.setenv("PARAKEET_UI_NO_BROWSER", "1")
     assert ui_server.main([]) == 0
     assert opened == [created[1].url]
 

@@ -2,9 +2,22 @@
 
 Notes for coding agents working in this repository.
 
+## Launching
+
+`./setup.sh` / `.\setup.ps1` install the `parakeet-batch` command for the user (`uv tool install`),
+so users just run `parakeet-batch`:
+
+- `parakeet-batch` (no arguments) opens the drag-and-drop UI with model auto-discovery and the saved
+  default. Without a terminal it prints a short usage and exits 2 instead of starting a server
+  (the frozen single-file binary always opens the UI, so double-clicking it works).
+- `parakeet-batch cli [OPTIONS]` is the guided terminal mode; `parakeet-batch INPUT...` transcribes
+  directly; `ui`, `doctor`, `fetch-engine`, `download-model` are subcommands.
+- From a source checkout without installing, prefix with `uv run` (e.g. `uv run parakeet-batch`).
+- `PARAKEET_UI_NO_BROWSER=1` starts the UI without opening a browser (for smoke tests).
+
 ## ui-sdk (Svelte front end in `web/`)
 
-The UI for `parakeet-batch ui` is a Svelte 5 app (runes, Vite, TypeScript) in `web/`, built with
+The UI that `parakeet-batch` opens is a Svelte 5 app (runes, Vite, TypeScript) in `web/`, built with
 [ui-sdk](https://ui-sdk.dev) (`@ui-sdk/svelte`, `@ui-sdk/core`). Paths below are relative to `web/`.
 
 Before using ui-sdk, follow the ui-sdk skill if it's installed (`.claude/skills/ui-sdk/SKILL.md`),

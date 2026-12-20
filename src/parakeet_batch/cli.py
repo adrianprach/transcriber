@@ -336,8 +336,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="parakeet-batch",
         description=(
             "Offline batch audio/video transcription powered by transcribe.cpp + GGUF ASR models. "
-            "Run with no arguments for guided mode, or use subcommands: "
-            "`ui`, `fetch-engine`, `download-model`, `doctor`."
+            "Run `parakeet-batch` with no arguments to open the drag-and-drop UI, "
+            "`parakeet-batch cli` for guided terminal mode, or `parakeet-batch INPUT...` to transcribe directly. "
+            "Other subcommands: `ui`, `fetch-engine`, `download-model`, `doctor`."
         ),
     )
     parser.add_argument(
@@ -345,13 +346,13 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         type=Path,
         metavar="INPUT",
-        help="Audio/video files or folders to transcribe (omit to start interactive mode)",
+        help="Audio/video files or folders to transcribe (omit with `cli` or other options to start guided mode)",
     )
     parser.add_argument(
         "-i",
         "--interactive",
         action="store_true",
-        help="Start the guided interactive mode (pick model, files, output folder, formats)",
+        help="Start guided terminal mode (same as `parakeet-batch cli`)",
     )
     parser.add_argument(
         "-m",
@@ -434,9 +435,41 @@ def _stdin_is_tty() -> bool:
         return False
 
 
+def _stdout_is_tty() -> bool:
+    try:
+        return sys.stdout is not None and sys.stdout.isatty()
+    except (AttributeError, ValueError):  # stdout closed or replaced
+        return False
+
+
+def _is_interactive_tty() -> bool:
+    return _stdin_is_tty() and _stdout_is_tty()
+
+
+SHORT_USAGE = """\
+usage: parakeet-batch                 open the drag-and-drop UI (needs a terminal)
+       parakeet-batch INPUT... [opts] transcribe files or folders
+       parakeet-batch cli [opts]      guided terminal mode
+       parakeet-batch ui [--port N] [--no-browser]
+       parakeet-batch doctor | fetch-engine | download-model
+Run `parakeet-batch --help` for all options."""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
-    if raw_args and not Path(raw_args[0]).exists():
+    if not raw_args:
+        # The single-file binary is often double-clicked (no terminal), so it always gets the UI.
+        # Otherwise a script or pipe without arguments must not end up waiting on a server.
+        if getattr(sys, "frozen", False) or _is_interactive_tty():
+            from .ui.server import main as ui_main
+
+            return ui_main([])
+        print(SHORT_USAGE, file=sys.stderr)
+        print("parakeet-batch: error: no INPUT given and not running in a terminal", file=sys.stderr)
+        return 2
+
+    parse_args = raw_args
+    if not Path(raw_args[0]).exists():
         cmd = raw_args[0]
         if cmd == "ui":
             from .ui.server import main as ui_main
@@ -454,16 +487,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             from .doctor import main as doctor_main
 
             return doctor_main(raw_args[1:])
-    if not raw_args and getattr(sys, "frozen", False) and not _stdin_is_tty():
-        # Single-file binary started without arguments or a terminal (e.g. double-clicked in a
-        # Linux file manager): guided mode can't work, so open the drag-and-drop UI instead.
-        # (Only for the frozen binary, so scripts piping into `parakeet-batch` never hang on a server.)
-        from .ui.server import main as ui_main
-
-        return ui_main([])
+        if cmd == "cli":
+            parse_args = raw_args[1:]
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(parse_args)
 
     try:
         formats = parse_formats(args.format)
@@ -500,7 +528,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.interactive or not args.inputs:
         if not _stdin_is_tty():
-            parser.error("no INPUT given (interactive mode needs a terminal; try `parakeet-batch ui`)")
+            parser.error("no INPUT given (guided mode needs a terminal; pass INPUT files or run `parakeet-batch ui`)")
         from .interactive import run_interactive
 
         return run_interactive(opts, cli_model=args.model)
