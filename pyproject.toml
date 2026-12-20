@@ -11,20 +11,19 @@ requires-python = ">=3.9"
 license = "MIT"
 dependencies = []
 
-[project.optional-dependencies]
-dev = ["pytest>=7"]
-
 [dependency-groups]
 dev = ["pytest>=7"]
 
 [project.scripts]
 parakeet-batch = "parakeet_batch.cli:main"
+parakeet-batch-ui = "parakeet_batch.ui.server:main"
 
 [tool.uv]
 cache-keys = [
   { file = "pyproject.toml" },
   { file = "src/parakeet_batch/**/*.py" },
-  { file = "src/parakeet_batch/_native/*.dylib" },
+  { file = "src/parakeet_batch/ui/static/**/*" },
+  { file = "src/parakeet_batch/_native/*" },
 ]
 
 [tool.setuptools]
@@ -34,7 +33,16 @@ include-package-data = false
 where = ["src"]
 
 [tool.setuptools.package-data]
-parakeet_batch = ["_native/*.dylib", "_native/*.so*"]
+parakeet_batch = [
+  "_native/*.dylib",
+  "_native/*.so*",
+  "_native/*.dll",
+  "_native/contract.json",
+  "_native/licenses/*",
+  "_native/licenses/**/*",
+  "ui/static/*",
+  "ui/static/assets/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

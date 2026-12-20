@@ -108,6 +108,9 @@ class _RunParams(ctypes.Structure):
         ("n_vocabulary", ctypes.c_int32),
         ("prompt", ctypes.c_char_p),
         ("prefix", ctypes.c_char_p),
+        # Appended in transcribe.cpp 0.6.0. Older libraries (smaller struct) never touch it and the
+        # zero default means TRANSCRIBE_TRANSCRIPT_STYLE_DEFAULT, so both versions work.
+        ("transcript_style", ctypes.c_int),
     ]
 
 
@@ -177,7 +180,8 @@ def find_library(override: Path | None = None) -> Path:
     searched = "\n  - ".join(str(c) for c in candidates)
     raise FileNotFoundError(
         f"Could not find {lib_name}. Searched:\n  - {searched}\n"
-        "Run ./scripts/build_engine.sh to compile transcribe.cpp and stage the native libraries."
+        "Run `parakeet-batch fetch-engine` (or `./setup.sh` / `.\\setup.ps1`) to download the prebuilt engine,\n"
+        "or `./scripts/build_engine.sh` to compile transcribe.cpp from source."
     )
 
 
@@ -311,9 +315,13 @@ def _configure_and_verify_lib(lib: ctypes.CDLL) -> None:
     for name, abi_id, cls in expected_structs:
         native_size = int(lib.transcribe_abi_struct_size(abi_id))
         py_size = ctypes.sizeof(cls)
-        if native_size != py_size:
+        # Structs only grow by appending fields, and the library writes at most its own
+        # sizeof(struct). A Python struct at least as large is safe (older library: the extra tail
+        # stays zero = default); a smaller one would be overrun by *_init(), so refuse it.
+        if native_size > py_size:
             raise RuntimeError(
-                f"ABI struct size mismatch for {name}: native={native_size} bytes, python={py_size} bytes"
+                f"libtranscribe is newer than these bindings ({name}: native={native_size} bytes, "
+                f"python={py_size} bytes). Update parakeet-batch or use a matching transcribe.cpp release."
             )
 
 

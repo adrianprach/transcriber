@@ -2,9 +2,11 @@
 
     uv run --with pyinstaller --with imageio-ffmpeg python scripts/build_binary.py
 
-Steps: build transcribe.cpp portably (no -march=native), bundle a static ffmpeg
-(from the imageio-ffmpeg package, unless --no-ffmpeg), and freeze everything with
+Steps: fetch the pinned prebuilt transcribe.cpp native libraries (or compile from source with
+--build-engine), bundle a static ffmpeg (from imageio-ffmpeg, unless --no-ffmpeg), and freeze
+everything (including the built drag-and-drop UI in src/parakeet_batch/ui/static) with
 PyInstaller --onefile into dist/parakeet-batch-<os>-<arch>[.exe].
+The binary starts the UI with `parakeet-batch-... ui`, or by itself when launched without a terminal.
 
 PyInstaller cannot cross-compile: run this once on each platform you want to ship
 (the GitHub Actions workflow in .github/workflows/build.yml does macOS, Linux, Windows).
@@ -74,14 +76,26 @@ def target_name() -> str:
     return f"parakeet-batch-{os_name}-{arch}"
 
 
+def fetch_prebuilt_engine() -> None:
+    sys.path.insert(0, str(ROOT / "src"))
+    from parakeet_batch.fetch_engine import fetch_engine
+
+    fetch_engine(dest=NATIVE, force=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--build-engine", action="store_true", help="Compile transcribe.cpp from source instead of fetching prebuilt libraries")
     ap.add_argument("--skip-engine", action="store_true", help="Reuse already-staged native libraries")
     ap.add_argument("--no-ffmpeg", action="store_true", help="Don't bundle ffmpeg (use the system one)")
     args = ap.parse_args()
 
-    if not args.skip_engine:
+    if args.build_engine and args.skip_engine:
+        ap.error("--build-engine and --skip-engine cannot be used together")
+    if args.build_engine:
         build_engine()
+    elif not args.skip_engine:
+        fetch_prebuilt_engine()
     libs = [p for p in NATIVE.iterdir() if p.suffix in (".dylib", ".dll") or ".so" in p.name] if NATIVE.is_dir() else []
     if not libs:
         sys.exit(f"No native libraries in {NATIVE}; run without --skip-engine")
@@ -98,6 +112,20 @@ def main() -> int:
     ]
     for lib in libs:
         pyi += ["--add-binary", f"{lib}{sep}{dest}"]
+    contract = NATIVE / "contract.json"
+    if contract.is_file():
+        pyi += ["--add-data", f"{contract}{sep}{dest}"]
+    # Drag-and-drop UI (`parakeet-batch ui`): it is imported lazily from cli.main, so name it
+    # explicitly, and ship its front-end files where ui/server.py looks for them
+    # (Path(__file__).parent / "static", i.e. <bundle>/parakeet_batch/ui/static).
+    static = ROOT / "src" / "parakeet_batch" / "ui" / "static"
+    if not (static / "index.html").is_file():
+        sys.exit(f"UI front-end files missing in {static}")
+    pyi += [
+        "--collect-submodules", "parakeet_batch",
+        "--hidden-import", "parakeet_batch.ui.server",
+        "--add-data", f"{static}{sep}parakeet_batch/ui/static",
+    ]
     if not args.no_ffmpeg:
         pyi += ["--add-binary", f"{stage_ffmpeg()}{sep}{dest}"]
     pyi.append(str(ROOT / "scripts" / "pyinstaller_entry.py"))

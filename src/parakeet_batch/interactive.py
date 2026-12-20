@@ -1,6 +1,6 @@
 """Guided terminal mode: pick a model, drop in files, choose output, transcribe.
 
-Started by running `parakeet-batch` with no arguments (or with `-i`). Uses only the
+Started by running `parakeet-batch cli` (or with `-i`). Uses only the
 standard library; paths can be typed (with Tab completion) or dragged into the terminal.
 """
 

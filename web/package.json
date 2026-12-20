@@ -1,0 +1,34 @@
+{
+  "name": "parakeet-batch-ui",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Front end for `parakeet-batch ui`. Built into ../src/parakeet_batch/ui/static (Node is only needed to work on the UI).",
+  "scripts": {
+    "dev": "vite",
+    "build": "svelte-check --tsconfig ./tsconfig.json && vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/svelte": "0.1.0-beta.26",
+    "svelte": "^5.62.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/svelte": "^5.4.2",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "svelte-check": "^4.8.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

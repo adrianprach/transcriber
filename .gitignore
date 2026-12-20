@@ -1,6 +1,7 @@
 # Built C++ engine and staged native dylibs
 transcribe.cpp/
 src/parakeet_batch/_native/
+src/parakeet_batch/_native.bak-*/
 
 # Python build/test artifacts
 __pycache__/
@@ -12,3 +13,23 @@ dist/
 .pytest_cache/
 .venv/
 .DS_Store
+
+# Front-end tooling (web/ builds into src/parakeet_batch/ui/static)
+node_modules/
+web/dist/
+
+# Secrets, models, and local recordings/transcripts
+.env
+.env.*
+*.gguf
+*.gguf.part
+/*.opus
+/*.mp3
+/*.mp4
+/*.m4a
+/*.wav
+/*.mov
+/*.mkv
+/*.webm
+/*.txt
+/*.srt

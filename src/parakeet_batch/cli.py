@@ -8,7 +8,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Optional, Sequence
 
 from . import __version__
 from .audio import decode_audio_to_pcm, open_pcm_view
@@ -26,21 +26,35 @@ DEFAULT_OVERLAP_SEC = 2.0
 DEFAULT_BATCH_SIZE = 4
 
 
+ProgressFn = Callable[[str, float], None]
+"""Progress hook: ``on_progress(stage, fraction)`` with stage in ``decoding``/``transcribing``/``writing``."""
+
+
 class _ProgressReporter:
     """Render transcription progress to stderr for both TTY and non-TTY streams."""
 
-    def __init__(self, total: int, *, label: str = "Transcribing", quiet: bool = False) -> None:
+    def __init__(
+        self,
+        total: int,
+        *,
+        label: str = "Transcribing",
+        quiet: bool = False,
+        callback: Optional[Callable[[float], None]] = None,
+    ) -> None:
         self.total = max(1, total)
         self.label = label
         self.quiet = quiet
+        self.callback = callback
         self.is_tty = sys.stderr.isatty()
         self._last_pct = -1
         self._start = time.perf_counter()
 
     def update(self, done: int, detail: str = "") -> None:
+        clamped = min(self.total, max(0, done))
+        if self.callback is not None:
+            self.callback(clamped / self.total)
         if self.quiet:
             return
-        clamped = min(self.total, max(0, done))
         pct = int(round((clamped / self.total) * 100))
         elapsed = time.perf_counter() - self._start
 
@@ -180,15 +194,39 @@ def collect_inputs(paths: Sequence[Path]) -> list[Path]:
     return out
 
 
-def _transcribe_one(engine: TranscribeEngine, input_path: Path, opts: RunOptions) -> list[Path]:
+def output_paths_for(input_path: Path, opts: RunOptions) -> list[Path]:
+    """Where `transcribe_one` writes its files: ``<output_dir or input dir>/<input stem>.<fmt>``."""
     out_dir = opts.output_dir.expanduser().resolve() if opts.output_dir else input_path.parent
+    return [out_dir / f"{input_path.stem}.{fmt}" for fmt in opts.formats]
+
+
+def transcribe_one(
+    engine: TranscribeEngine,
+    input_path: Path,
+    opts: RunOptions,
+    *,
+    on_progress: Optional[ProgressFn] = None,
+) -> list[Path]:
+    """Decode, chunk, transcribe and write one input with an already-loaded engine.
+
+    Returns the written output paths. ``on_progress(stage, fraction)`` (if given) is called
+    from this thread as work advances, independently of ``opts.quiet``.
+    """
+    def report(stage: str, fraction: float) -> None:
+        if on_progress is not None:
+            on_progress(stage, max(0.0, min(1.0, fraction)))
+
+    out_paths = output_paths_for(input_path, opts)
+    out_dir = out_paths[0].parent if out_paths else input_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     wall_start = time.perf_counter()
 
     with tempfile.TemporaryDirectory(prefix="parakeet_batch_") as tmp_dir:
         if not opts.quiet:
             print(f"Decoding audio: {input_path.name} ...", file=sys.stderr, flush=True)
+        report("decoding", 0.0)
         decoded = decode_audio_to_pcm(input_path, Path(tmp_dir) / "audio.f32")
+        report("transcribing", 0.0)
         if not opts.quiet:
             print(f"Duration: {_format_duration(decoded.duration_s)}", file=sys.stderr, flush=True)
 
@@ -207,6 +245,7 @@ def _transcribe_one(engine: TranscribeEngine, input_path: Path, opts: RunOptions
                     decoded.n_samples,
                     label=f"Transcribing ({len(chunks)} chunk{'s' if len(chunks) != 1 else ''})",
                     quiet=opts.quiet,
+                    callback=lambda frac: report("transcribing", frac),
                 )
                 words = _run_chunked(engine, pcm, chunks, batch_size=opts.batch_size, progress=progress)
                 progress.finish()
@@ -216,9 +255,9 @@ def _transcribe_one(engine: TranscribeEngine, input_path: Path, opts: RunOptions
     txt_content = format_txt(words)
     cues = build_cues(words, total_duration_ms=total_dur_ms if total_dur_ms > 0 else None)
 
+    report("writing", 1.0)
     written: list[Path] = []
-    for fmt in opts.formats:
-        out_path = out_dir / f"{input_path.stem}.{fmt}"
+    for fmt, out_path in zip(opts.formats, out_paths):
         if fmt == "txt":
             content = txt_content
         elif fmt == "srt":
@@ -246,6 +285,9 @@ def _transcribe_one(engine: TranscribeEngine, input_path: Path, opts: RunOptions
             file=sys.stderr,
         )
     return written
+
+
+_transcribe_one = transcribe_one  # backwards-compatible private name
 
 
 def transcribe_files(inputs: Sequence[Path], opts: RunOptions) -> int:
@@ -276,7 +318,7 @@ def transcribe_files(inputs: Sequence[Path], opts: RunOptions) -> int:
             if len(inputs) > 1 and not opts.quiet:
                 print(f"\n[{idx}/{len(inputs)}] {input_path}", file=sys.stderr, flush=True)
             try:
-                written = _transcribe_one(engine, input_path, opts)
+                written = transcribe_one(engine, input_path, opts)
             except Exception as exc:
                 failures += 1
                 print(f"Error transcribing {input_path.name}: {exc}", file=sys.stderr)
@@ -294,7 +336,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="parakeet-batch",
         description=(
             "Offline batch audio/video transcription powered by transcribe.cpp + GGUF ASR models. "
-            "Run with no arguments for an interactive guided mode."
+            "Run `parakeet-batch` with no arguments to open the drag-and-drop UI, "
+            "`parakeet-batch cli` for guided terminal mode, or `parakeet-batch INPUT...` to transcribe directly. "
+            "Other subcommands: `ui`, `fetch-engine`, `download-model`, `doctor`."
         ),
     )
     parser.add_argument(
@@ -302,13 +346,13 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="*",
         type=Path,
         metavar="INPUT",
-        help="Audio/video files or folders to transcribe (omit to start interactive mode)",
+        help="Audio/video files or folders to transcribe (omit with `cli` or other options to start guided mode)",
     )
     parser.add_argument(
         "-i",
         "--interactive",
         action="store_true",
-        help="Start the guided interactive mode (pick model, files, output folder, formats)",
+        help="Start guided terminal mode (same as `parakeet-batch cli`)",
     )
     parser.add_argument(
         "-m",
@@ -384,9 +428,70 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _stdin_is_tty() -> bool:
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError):  # stdin closed or replaced
+        return False
+
+
+def _stdout_is_tty() -> bool:
+    try:
+        return sys.stdout is not None and sys.stdout.isatty()
+    except (AttributeError, ValueError):  # stdout closed or replaced
+        return False
+
+
+def _is_interactive_tty() -> bool:
+    return _stdin_is_tty() and _stdout_is_tty()
+
+
+SHORT_USAGE = """\
+usage: parakeet-batch                 open the drag-and-drop UI (needs a terminal)
+       parakeet-batch INPUT... [opts] transcribe files or folders
+       parakeet-batch cli [opts]      guided terminal mode
+       parakeet-batch ui [--port N] [--no-browser]
+       parakeet-batch doctor | fetch-engine | download-model
+Run `parakeet-batch --help` for all options."""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if not raw_args:
+        # The single-file binary is often double-clicked (no terminal), so it always gets the UI.
+        # Otherwise a script or pipe without arguments must not end up waiting on a server.
+        if getattr(sys, "frozen", False) or _is_interactive_tty():
+            from .ui.server import main as ui_main
+
+            return ui_main([])
+        print(SHORT_USAGE, file=sys.stderr)
+        print("parakeet-batch: error: no INPUT given and not running in a terminal", file=sys.stderr)
+        return 2
+
+    parse_args = raw_args
+    if not Path(raw_args[0]).exists():
+        cmd = raw_args[0]
+        if cmd == "ui":
+            from .ui.server import main as ui_main
+
+            return ui_main(raw_args[1:])
+        if cmd == "fetch-engine":
+            from .fetch_engine import main as fetch_engine_main
+
+            return fetch_engine_main(raw_args[1:])
+        if cmd == "download-model":
+            from .catalog import main as download_model_main
+
+            return download_model_main(raw_args[1:])
+        if cmd == "doctor":
+            from .doctor import main as doctor_main
+
+            return doctor_main(raw_args[1:])
+        if cmd == "cli":
+            parse_args = raw_args[1:]
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(parse_args)
 
     try:
         formats = parse_formats(args.format)
@@ -422,8 +527,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     if args.interactive or not args.inputs:
-        if not sys.stdin.isatty():
-            parser.error("no INPUT given (interactive mode needs a terminal)")
+        if not _stdin_is_tty():
+            parser.error("no INPUT given (guided mode needs a terminal; pass INPUT files or run `parakeet-batch ui`)")
         from .interactive import run_interactive
 
         return run_interactive(opts, cli_model=args.model)
