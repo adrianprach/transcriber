@@ -212,20 +212,38 @@ def test_bad_host_rejected(client: Client) -> None:
 
 
 def test_static_files(client: Client) -> None:
+    import re
+
     status, headers, body = client.request("GET", "/", token=None)
     assert status == 200
     assert headers["Content-Type"].startswith("text/html")
     html = body.decode("utf-8")
-    assert "<html" in html.lower() and "/app.js" in html and "/app.css" in html
+    assert "<html" in html.lower() and "/assets/" in html
 
-    status, headers, body = client.request("GET", "/app.js", token=None)
-    assert status == 200 and headers["Content-Type"].startswith("text/javascript")
-    assert b"X-Parakeet-Token" in body
+    js_refs = re.findall(r'src="(/assets/[^"]+\.js)"', html)
+    css_refs = re.findall(r'href="(/assets/[^"]+\.css)"', html)
+    assert js_refs and css_refs, html
 
-    status, headers, _ = client.request("GET", "/app.css", token=None)
-    assert status == 200 and headers["Content-Type"].startswith("text/css")
+    found_token_header = False
+    for js_path in js_refs:
+        status, headers, body = client.request("GET", js_path, token=None)
+        assert status == 200 and headers["Content-Type"].startswith("text/javascript")
+        if b"X-Parakeet-Token" in body:
+            found_token_header = True
+    assert found_token_header
 
-    for bad in ("/nope.html", "/server.py", "/static/app.js", "/..%2fserver.py"):
+    font_refs: list[str] = []
+    for css_path in css_refs:
+        status, headers, body = client.request("GET", css_path, token=None)
+        assert status == 200 and headers["Content-Type"].startswith("text/css")
+        font_refs.extend(re.findall(r"url\((/assets/[^)]+\.woff2)\)", body.decode("utf-8")))
+    assert font_refs, "expected bundled local woff2 fonts in CSS"
+    for font_path in font_refs:
+        status, headers, body = client.request("GET", font_path, token=None)
+        assert status == 200 and headers["Content-Type"] == "font/woff2"
+        assert body[:4] == b"wOF2"
+
+    for bad in ("/nope.html", "/server.py", "/static/app.js", "/assets/../server.py", "/..%2fserver.py"):
         assert client.request("GET", bad, token=None)[0] == 404, bad
     assert client.request("POST", "/", token=None, raw=b"")[0] == 405
 

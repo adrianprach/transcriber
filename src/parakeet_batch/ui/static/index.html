@@ -1,152 +1,20 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="referrer" content="no-referrer">
-  <title>Parakeet — Offline transcription</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2314a37f'/%3E%3Cg stroke='%23fff' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M9 13v6M14 9v14M19 12v8M24 14.5v3'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/app.css">
-</head>
-<body>
-  <div class="drop-overlay" aria-hidden="true">
-    <div class="drop-overlay-label">Drop to transcribe</div>
-  </div>
-
-  <div class="app">
-    <header class="app-header">
-      <svg class="mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false">
-        <rect width="32" height="32" rx="9" class="mark-bg"/>
-        <g class="mark-wave" stroke-width="3" stroke-linecap="round">
-          <path d="M9 13v6M14 9v14M19 12v8M24 14.5v3"/>
-        </g>
-      </svg>
-      <div>
-        <h1>Parakeet</h1>
-        <p class="subtitle">Offline transcription</p>
-      </div>
-    </header>
-
-    <div id="expired-banner" class="banner banner-error" role="alert" hidden>
-      <p>This page has expired. Close it and run <code>parakeet-batch ui</code> again.</p>
-    </div>
-
-    <div id="offline-banner" class="banner banner-warn" role="status" hidden>
-      <p>Can’t reach Parakeet. It may have been stopped — run <code>parakeet-batch ui</code> again.</p>
-    </div>
-
-    <div id="ffmpeg-banner" class="banner banner-warn" hidden>
-      <p>
-        <strong>ffmpeg is needed to read audio and video files.</strong>
-        Install it with: <code id="ffmpeg-install">brew install ffmpeg</code>
-      </p>
-      <button id="ffmpeg-recheck" class="btn btn-secondary btn-sm" type="button">Check again</button>
-    </div>
-
-    <main id="main" class="main">
-      <button id="dropzone" class="dropzone" type="button" aria-describedby="dropzone-hint">
-        <span class="dz-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/>
-            <path d="M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"/>
-          </svg>
-        </span>
-        <span class="dz-title">Drop audio or video files here</span>
-        <span class="dz-sub">or <span class="dz-browse">Browse…</span></span>
-        <span id="dropzone-hint" class="dz-hint">MP3, WAV, M4A, FLAC, MP4, MOV, MKV and more. Folders work too.</span>
-      </button>
-      <input id="file-input" type="file" multiple hidden tabindex="-1">
-
-      <div id="skipped" class="note" hidden>
-        <p id="skipped-text"></p>
-        <button id="skipped-close" class="icon-btn icon-btn-sm" type="button" aria-label="Dismiss">×</button>
-      </div>
-
-      <section class="card settings" aria-label="Settings">
-        <div class="field" id="model-field">
-          <label class="field-label" for="model-select">Model</label>
-          <div class="field-control">
-            <div class="row">
-              <div class="select-wrap">
-                <select id="model-select" disabled>
-                  <option>Looking for models…</option>
-                </select>
-              </div>
-              <button id="model-rescan" class="icon-btn" type="button" title="Look for models again" aria-label="Look for models again">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
-                  <path d="M20 4v4.5h-4.5"/>
-                </svg>
-              </button>
-            </div>
-            <p id="model-hint" class="field-hint" hidden>Choose a model first</p>
-            <p id="model-meta" class="field-meta"></p>
-            <p id="model-empty" class="empty-note" hidden>
-              No speech models found. Download a .gguf (e.g. parakeet-unified-en-0.6b) from
-              <a href="https://huggingface.co/handy-computer" target="_blank" rel="noopener noreferrer">huggingface.co/handy-computer</a>,
-              then choose it here.
-            </p>
-            <form id="model-path-form" class="inline-form" hidden>
-              <input id="model-path-input" type="text" placeholder="/path/to/model.gguf" aria-label="Path to a .gguf model file" autocomplete="off" spellcheck="false">
-              <button class="btn btn-secondary btn-sm" type="submit">Use</button>
-              <button class="btn btn-text btn-sm" type="button" data-cancel>Cancel</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="field">
-          <span class="field-label" id="output-label">Output folder</span>
-          <div class="field-control">
-            <div class="row">
-              <span id="output-path" class="path" aria-labelledby="output-label output-path"></span>
-              <button id="output-change" class="btn btn-secondary btn-sm" type="button">Change…</button>
-            </div>
-            <form id="output-form" class="inline-form" hidden>
-              <input id="output-input" type="text" aria-label="Output folder path" autocomplete="off" spellcheck="false">
-              <button class="btn btn-secondary btn-sm" type="submit">Save</button>
-              <button class="btn btn-text btn-sm" type="button" data-cancel>Cancel</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="field">
-          <span class="field-label" id="formats-label">Formats</span>
-          <div class="field-control">
-            <div class="chips" role="group" aria-labelledby="formats-label">
-              <button class="chip" type="button" data-format="txt" aria-pressed="false" title="Plain text"><span class="chip-check" aria-hidden="true">✓</span>TXT</button>
-              <button class="chip" type="button" data-format="srt" aria-pressed="false" title="Subtitles with timestamps"><span class="chip-check" aria-hidden="true">✓</span>SRT</button>
-              <button class="chip" type="button" data-format="json" aria-pressed="false" title="Words, timings and metadata"><span class="chip-check" aria-hidden="true">✓</span>JSON</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card queue" aria-labelledby="queue-title">
-        <div class="queue-head">
-          <h2 id="queue-title">Queue</h2>
-          <span id="queue-count" class="muted"></span>
-        </div>
-        <ul id="job-list" class="job-list"></ul>
-        <p id="queue-empty" class="queue-empty">Nothing here yet. Drop a file above and it will be transcribed right away.</p>
-        <div class="queue-foot">
-          <button id="clear-finished" class="btn btn-text" type="button">Clear finished</button>
-          <button id="open-output" class="btn btn-primary" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>
-            </svg>
-            Open output folder
-          </button>
-        </div>
-      </section>
-    </main>
-
-    <footer class="app-foot">Runs entirely on this computer. Nothing is uploaded to the internet.</footer>
-  </div>
-
-  <div id="toasts" class="toasts"></div>
-  <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-
-  <script src="/app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>parakeet-batch</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231A7F45'/%3E%3Cg stroke='%23F6F5F1' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 13v6M14 9v14M19 11.5v9M24 14v4'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <script type="module" crossorigin src="/assets/index-B1gujEzv.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CfsDzhsE.css">
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
 </html>
