@@ -3,8 +3,9 @@
     uv run --with pyinstaller --with imageio-ffmpeg python scripts/build_binary.py
 
 Steps: build transcribe.cpp portably (no -march=native), bundle a static ffmpeg
-(from the imageio-ffmpeg package, unless --no-ffmpeg), and freeze everything with
-PyInstaller --onefile into dist/parakeet-batch-<os>-<arch>[.exe].
+(from the imageio-ffmpeg package, unless --no-ffmpeg), and freeze everything (including the
+drag-and-drop UI's HTML/CSS/JS) with PyInstaller --onefile into dist/parakeet-batch-<os>-<arch>[.exe].
+The binary starts the UI with `parakeet-batch-... ui`, or by itself when launched without a terminal.
 
 PyInstaller cannot cross-compile: run this once on each platform you want to ship
 (the GitHub Actions workflow in .github/workflows/build.yml does macOS, Linux, Windows).
@@ -98,6 +99,17 @@ def main() -> int:
     ]
     for lib in libs:
         pyi += ["--add-binary", f"{lib}{sep}{dest}"]
+    # Drag-and-drop UI (`parakeet-batch ui`): it is imported lazily from cli.main, so name it
+    # explicitly, and ship its front-end files where ui/server.py looks for them
+    # (Path(__file__).parent / "static", i.e. <bundle>/parakeet_batch/ui/static).
+    static = ROOT / "src" / "parakeet_batch" / "ui" / "static"
+    if not (static / "index.html").is_file():
+        sys.exit(f"UI front-end files missing in {static}")
+    pyi += [
+        "--collect-submodules", "parakeet_batch",
+        "--hidden-import", "parakeet_batch.ui.server",
+        "--add-data", f"{static}{sep}parakeet_batch/ui/static",
+    ]
     if not args.no_ffmpeg:
         pyi += ["--add-binary", f"{stage_ffmpeg()}{sep}{dest}"]
     pyi.append(str(ROOT / "scripts" / "pyinstaller_entry.py"))

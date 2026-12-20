@@ -32,9 +32,11 @@ cat <<'MSG'
 
 Installed. Open a new terminal and run:
 
-  parakeet-batch            # guided mode: pick a model, drag in files, done
+  parakeet-batch ui         # drag-and-drop window: drop files, pick a model, transcribe
+  parakeet-batch            # guided mode in the terminal
   parakeet-batch FILE...    # direct mode
 
 No model yet? Download a .gguf from https://huggingface.co/handy-computer
-(e.g. parakeet-unified-en-0.6b-gguf) and choose it on first run.
+(e.g. parakeet-unified-en-0.6b-gguf) and choose it on first run
+(in the window: Model -> "Choose another .gguf file...").
 MSG

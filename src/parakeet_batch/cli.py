@@ -426,12 +426,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _stdin_is_tty() -> bool:
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError):  # stdin closed or replaced
+        return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
     if raw_args and raw_args[0] == "ui" and not Path("ui").exists():
         from .ui.server import main as ui_main
 
         return ui_main(raw_args[1:])
+    if not raw_args and getattr(sys, "frozen", False) and not _stdin_is_tty():
+        # Single-file binary started without arguments or a terminal (e.g. double-clicked in a
+        # Linux file manager): guided mode can't work, so open the drag-and-drop UI instead.
+        # (Only for the frozen binary, so scripts piping into `parakeet-batch` never hang on a server.)
+        from .ui.server import main as ui_main
+
+        return ui_main([])
 
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -470,8 +484,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     if args.interactive or not args.inputs:
-        if not sys.stdin.isatty():
-            parser.error("no INPUT given (interactive mode needs a terminal)")
+        if not _stdin_is_tty():
+            parser.error("no INPUT given (interactive mode needs a terminal; try `parakeet-batch ui`)")
         from .interactive import run_interactive
 
         return run_interactive(opts, cli_model=args.model)
