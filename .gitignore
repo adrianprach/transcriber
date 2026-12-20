@@ -12,3 +12,7 @@ dist/
 .pytest_cache/
 .venv/
 .DS_Store
+
+# Front-end tooling (web/ builds into src/parakeet_batch/ui/static)
+web/node_modules/
+web/dist/
