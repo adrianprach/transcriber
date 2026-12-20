@@ -189,7 +189,7 @@ describe("parakeet-batch Svelte UI", () => {
 
     const actResult = await agent.act({
       steps: [
-        { ref: "Color theme", action: "setValue", args: ["Dark"] },
+        { ref: "Color theme", action: "setValue", args: ["Graphite"] },
         { ref: "Speech model", action: "setValue", args: ["Parakeet TDT 0.6B v3 (Q8_0) · 705 MB (not on disk)"] },
       ],
     });

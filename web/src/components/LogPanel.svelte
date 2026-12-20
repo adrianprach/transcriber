@@ -14,7 +14,7 @@
 
 <section class="term" aria-label="Terminal log">
   <div class="term-head">
-    <span><span class="term-prompt-dot" aria-hidden="true">●</span>$ parakeet-batch --log</span>
+    <span><span class="term-num">04</span> / Log</span>
     <span>{store.logs.length} line{store.logs.length === 1 ? "" : "s"}</span>
   </div>
 

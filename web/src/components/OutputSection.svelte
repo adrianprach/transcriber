@@ -63,8 +63,9 @@
 
 <section class="section-card" aria-labelledby="section-output-title">
   <div class="section-head">
-    <span class="section-num">02</span>
-    <h2 id="section-output-title" class="section-title">Output</h2>
+    <h2 id="section-output-title" class="section-label">
+      <span class="section-num">02</span><span class="section-slash" aria-hidden="true">{" / "}</span>Output
+    </h2>
   </div>
 
   <div class="output-path-row">

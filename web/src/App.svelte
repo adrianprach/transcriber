@@ -40,6 +40,7 @@
 
 <div class="shell">
   <Header />
+  <div class="dot-rule" aria-hidden="true"></div>
 
   {#if store.expired || store.offline || (store.status && (!store.ffmpegOk || !store.nativeOk))}
     <div class="banners" role="alert">
@@ -71,6 +72,7 @@
     <div class="col-left">
       <DropZone />
       <QueuePanel />
+      <div class="dot-rule" aria-hidden="true"></div>
       <LogPanel />
     </div>
 
@@ -86,7 +88,7 @@
           aria-describedby={hintId}
           onclick={() => store.startQueue()}
         >
-          Start the queue
+          Start the queue <span class="arrow" aria-hidden="true">→</span>
         </Button>
         <p id={hintId} class="start-hint">
           {#if store.submittingQueue}

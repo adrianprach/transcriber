@@ -63,7 +63,7 @@ parakeet-batch download-model --set-default
 | **CI / binary builds** | `uv`, PyInstaller, `imageio-ffmpeg` (optional with `--no-ffmpeg`) | MSVC / C++ toolchain (unless `--build-engine` is passed), Node.js |
 | **UI developer (editing `web/`)** | Node.js 20+, `pnpm` (`cd web && pnpm install && pnpm build`) | — |
 
-**Trade-off (committed static UI):** `web/` is a Svelte 5 + Vite + TypeScript app using `@ui-sdk/svelte`, `@ui-sdk/core`, and self-hosted variable fonts (Newsreader, Inter, JetBrains Mono). Running `pnpm build` writes the production static files into `src/parakeet_batch/ui/static/`, which is committed to git. That slightly grows the repository (~600 KB for HTML/JS/CSS/woff2), but end users, CI, and PyInstaller builds never need Node.js or network access to run the UI.
+**Trade-off (committed static UI):** `web/` is a Svelte 5 + Vite + TypeScript app using `@ui-sdk/svelte`, `@ui-sdk/core`, and self-hosted variable fonts (Inter, JetBrains Mono). Running `pnpm build` writes the production static files into `src/parakeet_batch/ui/static/`, which is committed to git. That slightly grows the repository (~540 KB for HTML/JS/CSS/woff2), but end users, CI, and PyInstaller builds never need Node.js or network access to run the UI.
 
 ## Desktop-style UI (drag & drop)
 
@@ -82,7 +82,11 @@ What you get:
 - **01 Model:** lists local ASR models discovered on this machine plus a small curated list of supported GGUF models available to download (`Parakeet Unified EN 0.6B Q8_0/Q4_K_M`, `Parakeet TDT 0.6B v3`, `Whisper Large v3 Turbo`, `SenseVoice Small`). Shows a green **Loaded and ready** box once loaded, or a **Not on disk** card with **Download and load** (resumable `.part` downloads saved to `~/.local/share/models/parakeet-batch`, or `$PARAKEET_MODELS_DIR`, which discovery already scans). **Use another .gguf file…** points at any custom `.gguf` file.
 - **02 Output:** `~/Transcripts` by default (created when first needed), changeable with **Change…**, plus `.txt` / `.srt` / `.json` checkboxes (at least one always stays selected). Last-used folder and formats are saved in `~/.config/parakeet-batch/config.json` (`ui_output_dir`, `ui_formats`).
 - **Queue & activity log:** thin per-file progress bars, plain error messages, queued-job cancel and **Clear finished**, **Open output folder**, and a dark terminal log panel with a blinking cursor (respects `prefers-reduced-motion`).
-- **Themes & accessibility:** light editorial default (`#F6F5F1` paper, `#16161A` ink, `#1A7F45` green reserved for loaded/done/Start) plus Dark and Auto modes, keyboard navigation via `@ui-sdk/svelte`, and full accessible labels.
+- **Themes & accessibility:** **Paper** (light: `#F6F4EF` paper, `#1F1E1C` ink, `#2456C9` blue accent), **Graphite** (dark: `#1B1A19`, `#EDEBE6` ink, `#8AB4F8` blue accent) and **Auto** (follows the OS). Inter for text, JetBrains Mono for paths, labels and the log; numbered `01 / MODEL` section labels, thin rules and a dot-grid divider. Green is reserved for **Loaded and ready** and **done**. Text meets WCAG AA (≥ 4.5:1) in both themes, with keyboard navigation via `@ui-sdk/svelte` and full accessible labels.
+
+| Paper | Graphite |
+| --- | --- |
+| ![Paper theme after transcribing two files](docs/screenshot-paper.png) | ![Graphite theme after transcribing two files](docs/screenshot-graphite.png) |
 - **Video** is handled like in the CLI: ffmpeg extracts the audio track. If ffmpeg is missing, the header pill and banner show the install command.
 
 **Privacy and security:** the server listens on 127.0.0.1 only and needs a random token created at each launch (it is in the printed link). Requests with any other host name are refused. Fonts and UI assets are bundled locally—nothing calls external servers unless you click **Download and load**.

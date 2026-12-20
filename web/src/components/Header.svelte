@@ -18,7 +18,7 @@
 
 <header class="topbar">
   <div>
-    <p class="brand-kicker">Offline ASR · Local server</p>
+    <p class="kicker brand-kicker">Offline ASR · Local server</p>
     <h1 class="brand-title">parakeet-batch</h1>
   </div>
 
@@ -51,8 +51,8 @@
       onValueChange={onThemeChange}
     >
       <SegmentedControlIndicator />
-      <SegmentedControlItem value="light">Light</SegmentedControlItem>
-      <SegmentedControlItem value="dark">Dark</SegmentedControlItem>
+      <SegmentedControlItem value="light">Paper</SegmentedControlItem>
+      <SegmentedControlItem value="dark">Graphite</SegmentedControlItem>
       <SegmentedControlItem value="system">Auto</SegmentedControlItem>
     </SegmentedControl>
   </div>

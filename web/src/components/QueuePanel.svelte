@@ -46,8 +46,8 @@
 
 <section aria-label="Transcription queue">
   <div class="panel-head">
-    <h2 class="panel-title">
-      <span>Queue</span>
+    <h2 class="section-label">
+      <span class="section-num">03</span><span class="section-slash" aria-hidden="true">{" / "}</span>Queue
       <span class="panel-count">{totalCount}</span>
     </h2>
     {#if store.hasFinishedJobs}
@@ -134,7 +134,7 @@
                   aria-label={`Open ${job.name}`}
                   onclick={() => store.openPath(job.outputs![0])}
                 >
-                  Open
+                  Open <span class="arrow" aria-hidden="true">→</span>
                 </Button>
               {/if}
             </div>

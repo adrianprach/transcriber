@@ -82,8 +82,9 @@
 
 <section class="section-card" aria-labelledby="section-model-title">
   <div class="section-head">
-    <span class="section-num">01</span>
-    <h2 id="section-model-title" class="section-title">Model</h2>
+    <h2 id="section-model-title" class="section-label">
+      <span class="section-num">01</span><span class="section-slash" aria-hidden="true">{" / "}</span>Model
+    </h2>
   </div>
 
   <Field>
