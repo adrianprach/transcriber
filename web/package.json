@@ -6,16 +6,20 @@
   "description": "Front end for `parakeet-batch ui`. Built into ../src/parakeet_batch/ui/static (Node is only needed to work on the UI).",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "svelte-check --tsconfig ./tsconfig.json && vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ui-sdk/core": "0.1.0-beta.26"
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/svelte": "0.1.0-beta.26",
+    "svelte": "^5.62.0"
   },
   "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
-    "typescript": "^7.1.2",
+    "svelte-check": "^4.8.1",
+    "typescript": "^5.9.3",
     "vite": "^8.4.4"
   }
 }
