@@ -6,6 +6,7 @@ Tests can inject ``engine_factory`` and ``transcribe_fn`` to run without the nat
 
 from __future__ import annotations
 
+from collections import deque
 import queue
 import shutil
 import tempfile
@@ -29,6 +30,36 @@ _STAGE_RANGES = {
 
 EngineFactory = Callable[[Path], Any]
 TranscribeFn = Callable[..., list]
+LogFn = Callable[[str, str], None]
+
+
+class LogBuffer:
+    """Thread-safe ring buffer of timestamped activity log lines."""
+
+    def __init__(self, maxlen: int = 500) -> None:
+        self._lock = threading.Lock()
+        self._lines: deque[dict[str, Any]] = deque(maxlen=maxlen)
+        self._seq = 0
+
+    def append(self, level: str, text: str) -> dict[str, Any]:
+        clean = str(text).strip()
+        if not clean:
+            clean = level
+        with self._lock:
+            self._seq += 1
+            entry = {
+                "seq": self._seq,
+                "t": round(time.time(), 3),
+                "level": level,
+                "text": clean,
+            }
+            self._lines.append(entry)
+            return entry
+
+    def since(self, after: int = 0) -> dict[str, Any]:
+        with self._lock:
+            lines = [entry for entry in self._lines if entry["seq"] > after]
+            return {"lines": lines, "next": self._seq}
 
 
 def _default_engine_factory(model_path: Path) -> Any:
@@ -97,27 +128,89 @@ class JobManager:
         self,
         engine_factory: Optional[EngineFactory] = None,
         transcribe_fn: Optional[TranscribeFn] = None,
+        on_log: Optional[LogFn] = None,
     ) -> None:
         self._engine_factory = engine_factory or _default_engine_factory
         self._transcribe_fn = transcribe_fn or cli.transcribe_one
+        self._on_log = on_log
         self._lock = threading.Lock()
         self._jobs: dict[str, Job] = {}
         self._order: list[str] = []
         self._counter = 0
-        self._queue: "queue.Queue[Optional[str]]" = queue.Queue()
+        self._queue: "queue.Queue[Optional[tuple[str, Any]]]" = queue.Queue()
+        self._pending_loads = 0
         self._idle = threading.Event()
         self._idle.set()
         self._engine: Any = None
         self._engine_key: Optional[tuple[str, str]] = None
+        self._engine_status: dict[str, Any] = {
+            "model_path": None,
+            "state": "idle",
+            "message": None,
+            "backend": None,
+            "load_s": None,
+        }
         self._stopped = False
         self._worker = threading.Thread(target=self._run, name="parakeet-ui-worker", daemon=True)
         self._worker.start()
+
+    def set_log_callback(self, on_log: Optional[LogFn]) -> None:
+        self._on_log = on_log
+
+    def _log(self, level: str, text: str) -> None:
+        cb = self._on_log
+        if cb is not None:
+            cb(level, text)
+
+    def engine_status(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._engine_status)
+
+    def is_model_loaded(self, model_path: Path) -> bool:
+        resolved = str(Path(model_path).expanduser().resolve())
+        with self._lock:
+            return (
+                self._engine_status["state"] == "loaded"
+                and self._engine_status["model_path"] == resolved
+            )
+
+    def preload_model(self, model_path: Path) -> dict[str, Any]:
+        """Queue loading ``model_path`` on the worker thread and return current engine status."""
+        resolved = Path(model_path).expanduser().resolve()
+        resolved_str = str(resolved)
+        with self._lock:
+            if self._stopped:
+                raise JobError("The server is shutting down.", 503)
+            if (
+                self._engine_status["state"] == "loaded"
+                and self._engine_status["model_path"] == resolved_str
+            ):
+                return dict(self._engine_status)
+            if (
+                self._engine_status["state"] == "loading"
+                and self._engine_status["model_path"] == resolved_str
+                and self._pending_loads > 0
+            ):
+                return dict(self._engine_status)
+            self._engine_status = {
+                "model_path": resolved_str,
+                "state": "loading",
+                "message": None,
+                "backend": None,
+                "load_s": None,
+            }
+            self._pending_loads += 1
+            self._idle.clear()
+            snap = dict(self._engine_status)
+        self._queue.put(("load", resolved))
+        return snap
 
     # ----- public API (thread-safe) -----
 
     def submit(self, specs: list[JobSpec]) -> list[str]:
         """Queue one job per spec and return their ids."""
         ids: list[str] = []
+        queued_names: list[str] = []
         with self._lock:
             if self._stopped:
                 raise JobError("The server is shutting down.", 503)
@@ -127,9 +220,12 @@ class JobManager:
                 self._jobs[job.id] = job
                 self._order.append(job.id)
                 ids.append(job.id)
+                queued_names.append(spec.name or spec.input_path.name)
             self._idle.clear()
         for job_id in ids:
-            self._queue.put(job_id)
+            self._queue.put(("job", job_id))
+        for name in queued_names:
+            self._log("info", f"Queued: {name}")
         return ids
 
     def list_jobs(self) -> list[dict[str, Any]]:
@@ -161,8 +257,10 @@ class JobManager:
             job.state = "cancelled"
             job.finished = time.time()
             cleanup = job.spec.cleanup_dir
+            name = job.spec.name or job.spec.input_path.name
             result = job.to_dict()
         _remove_dir(cleanup)
+        self._log("warn", f"Cancelled: {name}")
         return result
 
     def clear_finished(self) -> None:
@@ -203,19 +301,35 @@ class JobManager:
 
     def _run(self) -> None:
         while True:
-            job_id = self._queue.get()
-            if job_id is None:
+            item = self._queue.get()
+            if item is None:
                 return
-            with self._lock:
-                job = self._jobs.get(job_id)
-                runnable = job is not None and job.state == "queued" and not self._stopped
+            kind, payload = item
+            if kind == "load":
+                try:
+                    with self._lock:
+                        stopped = self._stopped
+                    if not stopped:
+                        self._load_engine(Path(payload))
+                except Exception:
+                    pass
+                finally:
+                    with self._lock:
+                        self._pending_loads = max(0, self._pending_loads - 1)
+            else:
+                job_id = payload
+                with self._lock:
+                    job = self._jobs.get(job_id)
+                    runnable = job is not None and job.state == "queued" and not self._stopped
+                    if runnable:
+                        job.started = time.time()
                 if runnable:
-                    job.started = time.time()
-            if runnable:
-                self._process(job)
+                    self._process(job)
             with self._lock:
-                if self._queue.empty() and not any(
-                    j.state not in TERMINAL_STATES for j in self._jobs.values()
+                if (
+                    self._queue.empty()
+                    and self._pending_loads == 0
+                    and not any(j.state not in TERMINAL_STATES for j in self._jobs.values())
                 ):
                     self._idle.set()
 
@@ -226,6 +340,8 @@ class JobManager:
 
     def _process(self, job: Job) -> None:
         spec = job.spec
+        display_name = spec.name or spec.input_path.name
+        last_stage: Optional[str] = None
         try:
             engine = self._get_engine(job)
             opts = cli.RunOptions(
@@ -236,39 +352,104 @@ class JobManager:
             )
 
             def on_progress(stage: str, fraction: float) -> None:
+                nonlocal last_stage
                 start, span = _STAGE_RANGES.get(stage, (0.0, 0.0))
                 self._set(job, state=stage, progress=start + span * max(0.0, min(1.0, fraction)))
+                if stage != last_stage:
+                    last_stage = stage
+                    if stage == "decoding":
+                        self._log("info", f"Decoding audio: {display_name}")
+                    elif stage == "transcribing":
+                        self._log("info", f"Transcribing: {display_name}")
 
             written = self._transcribe_fn(engine, spec.input_path, opts, on_progress=on_progress)
+            finished_at = time.time()
             self._set(
                 job,
                 state="done",
                 progress=1.0,
                 outputs=[str(p) for p in written],
-                finished=time.time(),
+                finished=finished_at,
             )
+            elapsed = (finished_at - job.started) if job.started is not None else 0.0
+            out_names = ", ".join(Path(p).name for p in written)
+            self._log("ok", f"Done: {display_name} -> {out_names} ({elapsed:.1f}s)")
         except BaseException as exc:  # never let one file kill the worker
             message = str(exc).strip() or exc.__class__.__name__
             if spec.cleanup_dir is not None:  # uploads: show the file name, not the temp path
-                message = message.replace(str(spec.input_path), spec.name or spec.input_path.name)
+                message = message.replace(str(spec.input_path), display_name)
             self._set(job, state="error", message=message, finished=time.time())
+            self._log("error", f"Error ({display_name}): {message}")
             if not isinstance(exc, Exception):
                 raise
         finally:
             _remove_dir(spec.cleanup_dir)
 
-    def _get_engine(self, job: Job) -> Any:
-        key = (str(Path(job.spec.model_path).expanduser().resolve()), "auto")
+    def _load_engine(self, model_path: Path) -> Any:
+        resolved = Path(model_path).expanduser().resolve()
+        resolved_str = str(resolved)
+        key = (resolved_str, "auto")
         if self._engine is not None and self._engine_key == key:
             return self._engine
         self._close_engine()
-        self._set(job, state="loading_model", progress=0.0)
-        self._engine = self._engine_factory(Path(key[0]))
+        with self._lock:
+            self._engine_status = {
+                "model_path": resolved_str,
+                "state": "loading",
+                "message": None,
+                "backend": None,
+                "load_s": None,
+            }
+        self._log("info", f"Loading model: {resolved.name}")
+        t0 = time.perf_counter()
+        try:
+            eng = self._engine_factory(resolved)
+        except Exception as exc:
+            msg = str(exc).strip() or exc.__class__.__name__
+            with self._lock:
+                self._engine_status = {
+                    "model_path": resolved_str,
+                    "state": "error",
+                    "message": msg,
+                    "backend": None,
+                    "load_s": None,
+                }
+            self._log("error", f"Failed to load {resolved.name}: {msg}")
+            raise
+        load_s = round(time.perf_counter() - t0, 2)
+        backend = getattr(eng, "backend_name", None) or "ready"
+        self._engine = eng
         self._engine_key = key
-        return self._engine
+        with self._lock:
+            self._engine_status = {
+                "model_path": resolved_str,
+                "state": "loaded",
+                "message": None,
+                "backend": str(backend),
+                "load_s": load_s,
+            }
+        self._log("ok", f"Loaded {resolved.name} ({backend}) in {load_s:.2f}s")
+        return eng
+
+    def _get_engine(self, job: Job) -> Any:
+        resolved = Path(job.spec.model_path).expanduser().resolve()
+        key = (str(resolved), "auto")
+        if self._engine is not None and self._engine_key == key:
+            return self._engine
+        self._set(job, state="loading_model", progress=0.0)
+        return self._load_engine(resolved)
 
     def _close_engine(self) -> None:
         engine, self._engine, self._engine_key = self._engine, None, None
+        with self._lock:
+            if self._engine_status["state"] == "loaded":
+                self._engine_status = {
+                    "model_path": None,
+                    "state": "idle",
+                    "message": None,
+                    "backend": None,
+                    "load_s": None,
+                }
         if engine is not None and hasattr(engine, "close"):
             try:
                 engine.close()

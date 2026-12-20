@@ -141,14 +141,24 @@ def env(tmp_path: Path, monkeypatch):
 def make_server(env):
     servers: list[ui_server.UIServer] = []
 
-    def make(*, discover=None, transcriber: Optional[FakeTranscriber] = None, platform: str = "darwin"):
+    def make(
+        *,
+        discover=None,
+        transcriber: Optional[FakeTranscriber] = None,
+        platform: str = "darwin",
+        models_dir: Optional[Path] = None,
+        catalog_base_url: Optional[str] = None,
+        engine_factory=None,
+    ):
         transcriber = transcriber or FakeTranscriber()
-        jm = JobManager(engine_factory=lambda p: object(), transcribe_fn=transcriber)
+        jm = JobManager(engine_factory=engine_factory or (lambda p: object()), transcribe_fn=transcriber)
         srv = ui_server.create_server(
             0,
             job_manager=jm,
             discover_models=discover or (lambda: []),
             config_path=env["cfg"],
+            models_dir=models_dir or (env["tmp"] / "models"),
+            catalog_base_url=catalog_base_url,
             upload_root=env["tmp"] / "uploads",
             token=TOKEN,
             platform=platform,
@@ -730,3 +740,134 @@ def test_main_prints_url_and_respects_no_browser(monkeypatch, env, capsys) -> No
 
     assert ui_server.main([]) == 0
     assert opened == [created[1].url]
+
+
+# ----------------------------------------------------------------------------- catalog, downloads, load, log, assets
+
+
+def test_catalog_check_load_and_log_endpoints(make_server, env) -> None:
+    class FakeBackendEngine:
+        backend_name = "MTL0"
+
+        def close(self) -> None:
+            pass
+
+    models_dir = env["tmp"] / "models"
+    models_dir.mkdir()
+    local = _gguf(models_dir / "parakeet-unified-en-0.6b-Q8_0.gguf", name="Parakeet")
+    client, _ = make_server(
+        models_dir=models_dir,
+        engine_factory=lambda _p: FakeBackendEngine(),
+    )
+
+    status, cat_data = client.get("/api/catalog")
+    assert status == 200
+    assert cat_data["models_dir"] == str(models_dir)
+    by_id = {m["id"]: m for m in cat_data["models"]}
+    assert by_id["parakeet-unified-en-0.6b-q8_0"]["local_path"] == str(local)
+    assert by_id["parakeet-tdt-0.6b-v3-q8_0"]["local_path"] is None
+
+    q_local = urllib.parse.quote(str(local), safe="")
+    status, check = client.get(f"/api/models/check?path={q_local}")
+    assert status == 200
+    assert check["exists"] is True and check["is_gguf"] is True and check["is_asr"] is True
+    assert check["loaded"] is False
+
+    status, loaded = client.post("/api/models/load", {"path": str(local)})
+    assert status == 200 and loaded["engine"]["state"] in ("loading", "loaded")
+    assert client.srv.app.jobs.wait_idle(5)
+
+    _, st = client.get("/api/status")
+    assert st["engine"]["state"] == "loaded"
+    assert st["engine"]["backend"] == "MTL0"
+    assert st["host"] == "127.0.0.1" and st["port"] == client.srv.port
+
+    _, check_after = client.get(f"/api/models/check?path={q_local}")
+    assert check_after["loaded"] is True
+
+    status, log_data = client.get("/api/log?after=0")
+    assert status == 200
+    assert any("Loaded" in line["text"] for line in log_data["lines"])
+    assert client.get(f"/api/log?after={log_data['next']}")[1]["lines"] == []
+    assert client.get("/api/log?after=nope")[0] == 400
+
+
+def test_download_endpoints_mock_server_and_discard(make_server, env) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    models_dir = env["tmp"] / "dl_models"
+    models_dir.mkdir()
+    target_id = "sensevoice-small-q8_0"
+    target_file = "SenseVoiceSmall-Q8_0.gguf"
+    buf_path = env["tmp"] / "src_tiny.gguf"
+    _gguf(buf_path, arch="sensevoice", name="SenseVoice Tiny")
+    payload = buf_path.read_bytes()
+
+    class MockHF(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == f"/{target_file}":
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    mock = ThreadingHTTPServer(("127.0.0.1", 0), MockHF)
+    mock_thread = threading.Thread(target=mock.serve_forever, daemon=True)
+    mock_thread.start()
+
+    try:
+        class FakeBackendEngine:
+            backend_name = "CPU"
+
+        client, _ = make_server(
+            models_dir=models_dir,
+            catalog_base_url=f"http://127.0.0.1:{mock.server_address[1]}",
+            engine_factory=lambda _p: FakeBackendEngine(),
+        )
+        # Seed a partial file for another model and verify discard removes it.
+        other_part = models_dir / "parakeet-tdt-0.6b-v3-Q8_0.gguf.part"
+        other_part.write_bytes(b"partial")
+        assert client.post("/api/downloads/discard", {"model_id": "parakeet-tdt-0.6b-v3-q8_0"})[0] == 200
+        assert not other_part.exists()
+
+        assert client.post("/api/downloads", {"id": "does-not-exist"})[0] == 404
+        assert client.post("/api/downloads/d999/cancel")[0] == 404
+
+        status, started = client.post("/api/downloads", {"id": target_id, "load": True})
+        assert status == 200
+        assert client.srv.app.downloads.wait_all(5)
+        assert client.srv.app.jobs.wait_idle(5)
+
+        dls = client.get("/api/downloads")[1]["downloads"]
+        assert dls and dls[0]["id"] == started["download"]["id"]
+        assert dls[0]["state"] == "done" and dls[0]["progress"] == 1.0
+        assert (models_dir / target_file).read_bytes() == payload
+
+        _, st = client.get("/api/status")
+        assert st["engine"]["state"] == "loaded"
+        assert st["settings"]["model_path"] == str((models_dir / target_file).resolve())
+    finally:
+        mock.shutdown()
+        mock.server_close()
+        mock_thread.join(5)
+
+
+def test_resolve_static_target_allows_assets_and_blocks_traversal(tmp_path: Path) -> None:
+    static_dir = tmp_path / "static"
+    assets = static_dir / "assets"
+    assets.mkdir(parents=True)
+    (static_dir / "index.html").write_text("<html></html>")
+    (assets / "main.js").write_text("export {}")
+    (assets / "font.woff2").write_bytes(b"wOF2")
+
+    assert ui_server._resolve_static_target("/", static_dir)[1].startswith("text/html")
+    assert ui_server._resolve_static_target("/assets/main.js", static_dir)[1].startswith("text/javascript")
+    assert ui_server._resolve_static_target("/assets/font.woff2", static_dir)[1] == "font/woff2"
+    for bad in ("/assets/../server.py", "/assets/.hidden", "/assets/sub/a.js", "/..%2fetc/passwd", "/a\\b.js"):
+        assert ui_server._resolve_static_target(bad, static_dir) is None, bad

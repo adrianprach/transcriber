@@ -9,7 +9,7 @@ from typing import Optional
 import pytest
 
 from parakeet_batch import cli
-from parakeet_batch.ui.jobs import JobError, JobManager, JobSpec, UploadStore
+from parakeet_batch.ui.jobs import JobError, JobManager, JobSpec, LogBuffer, UploadStore
 
 
 class FakeEngine:
@@ -269,3 +269,52 @@ def test_upload_store_lifecycle(tmp_path: Path) -> None:
     assert not path2.parent.exists()
     store.cleanup_all()
     assert not (tmp_path / "uploads").exists()
+
+
+def test_preload_model_and_log_buffer(tmp_path: Path) -> None:
+    logs = LogBuffer(maxlen=5)
+    loads: list[Path] = []
+
+    class BackendEngine(FakeEngine):
+        backend_name = "MTL0"
+
+    def factory(path: Path) -> BackendEngine:
+        loads.append(path)
+        if path.name == "broken.gguf":
+            raise RuntimeError("corrupt model")
+        return BackendEngine(path)
+
+    jm = JobManager(engine_factory=factory, transcribe_fn=lambda e, p, o, on_progress=None: [], on_log=logs.append)
+    try:
+        assert jm.engine_status()["state"] == "idle"
+        good = tmp_path / "good.gguf"
+        good.write_bytes(b"GGUF")
+        st = jm.preload_model(good)
+        assert st["state"] == "loading"
+        assert jm.wait_idle(5)
+        st2 = jm.engine_status()
+        assert st2["state"] == "loaded"
+        assert st2["backend"] == "MTL0"
+        assert st2["model_path"] == str(good.resolve())
+        assert jm.is_model_loaded(good) is True
+
+        # Preloading the already-loaded model is a no-op cache hit.
+        st_cached = jm.preload_model(good)
+        assert st_cached["state"] == "loaded"
+        assert len(loads) == 1
+
+        bad = tmp_path / "broken.gguf"
+        bad.write_bytes(b"GGUF")
+        jm.preload_model(bad)
+        assert jm.wait_idle(5)
+        st_err = jm.engine_status()
+        assert st_err["state"] == "error"
+        assert "corrupt model" in st_err["message"]
+        assert jm.is_model_loaded(bad) is False
+
+        batch = logs.since(0)
+        assert batch["next"] >= len(batch["lines"]) > 0
+        tail = logs.since(batch["next"])
+        assert tail == {"lines": [], "next": batch["next"]}
+    finally:
+        jm.shutdown()

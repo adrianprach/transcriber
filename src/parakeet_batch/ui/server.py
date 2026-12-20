@@ -24,21 +24,31 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 from urllib.parse import parse_qs, urlsplit
 
-from .. import __version__, cli
+from .. import __version__, catalog, cli, engine as engine_mod
 from ..audio import find_ffmpeg
 from ..config import get_saved_model, load_config, save_config, save_model_choice
 from ..models import GgufModelInfo, _format_size, discover_gguf_models, read_gguf_info
 from . import dialogs
-from .jobs import JobError, JobManager, JobSpec, UploadStore
+from .downloads import DownloadManager, DownloadManagerError
+from .jobs import JobError, JobManager, JobSpec, LogBuffer, UploadStore
 
 HOST = "127.0.0.1"
 TOKEN_HEADER = "X-Parakeet-Token"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-STATIC_FILES = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/index.html": ("index.html", "text/html; charset=utf-8"),
-    "/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+STATIC_ROOT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".json": "application/json; charset=utf-8",
+}
+STATIC_ASSET_TYPES = {
+    **STATIC_ROOT_TYPES,
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
 }
 DEFAULT_FORMATS = ["txt", "srt"]
 MAX_JSON_BODY = 1024 * 1024
@@ -84,6 +94,42 @@ def ffmpeg_status() -> dict[str, Any]:
         "message": "ffmpeg was not found. It is needed to read audio and video files.",
         "install": ffmpeg_install_hint(),
     }
+
+
+def native_status() -> dict[str, Any]:
+    try:
+        lib_path = engine_mod.find_library()
+        return {"ok": True, "path": str(lib_path), "message": None}
+    except FileNotFoundError as exc:
+        return {"ok": False, "path": None, "message": str(exc).splitlines()[0]}
+
+
+def _resolve_static_target(url_path: str, static_dir: Path = STATIC_DIR) -> Optional[tuple[Path, str]]:
+    if "\\" in url_path or "\x00" in url_path or "%" in url_path:
+        return None
+    if url_path in ("/", "/index.html"):
+        return static_dir / "index.html", "text/html; charset=utf-8"
+    if not url_path.startswith("/"):
+        return None
+    rel = url_path[1:]
+    parts = rel.split("/")
+    if any(not p or p.startswith(".") or p in (".", "..") for p in parts):
+        return None
+    if len(parts) == 1:
+        ctype = STATIC_ROOT_TYPES.get(Path(parts[0]).suffix.lower())
+    elif len(parts) == 2 and parts[0] == "assets":
+        ctype = STATIC_ASSET_TYPES.get(Path(parts[1]).suffix.lower())
+    else:
+        return None
+    if ctype is None:
+        return None
+    base = static_dir.resolve()
+    target = (base.joinpath(*parts)).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        return None
+    return target, ctype
 
 
 def sanitize_filename(raw: str) -> str:
@@ -150,17 +196,32 @@ class UIApp:
         uploads: Optional[UploadStore] = None,
         discover_models: Optional[DiscoverFn] = None,
         config_path: Optional[Path] = None,
+        models_dir: Optional[Path] = None,
+        catalog_base_url: Optional[str] = None,
         platform: str = sys.platform,
     ) -> None:
-        self.jobs = job_manager or JobManager()
+        self.logs = LogBuffer()
+        if job_manager is None:
+            self.jobs = JobManager(on_log=self.logs.append)
+        else:
+            self.jobs = job_manager
+            self.jobs.set_log_callback(self.logs.append)
         self.uploads = uploads or UploadStore()
         self.discover = discover_models or discover_gguf_models
         self.config_path = config_path
+        self.models_dir = (models_dir if models_dir is not None else catalog.default_models_dir()).expanduser()
         self.platform = platform
         self._models_lock = threading.Lock()  # serialises discovery; never held with job locks
         self._models: Optional[list[GgufModelInfo]] = None
         self._extra_models: dict[Path, GgufModelInfo] = {}
         self._dialog_lock = threading.Lock()
+        self.downloads = DownloadManager(
+            models_dir=self.models_dir,
+            base_url=catalog_base_url,
+            on_log=self.logs.append,
+            on_done=self._on_download_done,
+        )
+        self.logs.append("info", f"parakeet-batch {__version__} UI ready")
 
     # --- settings
 
@@ -199,7 +260,96 @@ class UIApp:
             "size_bytes": info.size_bytes,
             "is_asr": info.is_asr,
             "is_default": default is not None and _resolve(info.path) == default,
+            "exists": info.path.is_file(),
+            "catalog_id": catalog.match_catalog_id(info.path),
         }
+
+    def _known_local_by_filename(self) -> dict[str, Path]:
+        with self._models_lock:
+            if self._models is None:
+                self._models = [m for m in self.discover() if m.is_asr]
+            models = list(self._models)
+            extras = list(self._extra_models.values())
+        saved = get_saved_model(self.config_path)
+        by_name: dict[str, Path] = {}
+        if saved is not None and saved.is_file():
+            by_name[saved.name.lower()] = saved
+        for info in models + extras:
+            if info.path.is_file():
+                by_name.setdefault(info.path.name.lower(), info.path)
+        return by_name
+
+    def list_catalog(self) -> dict[str, Any]:
+        by_name = self._known_local_by_filename()
+        entries = []
+        for entry in catalog.CATALOG:
+            in_dir = self.models_dir / entry.filename
+            local = in_dir if in_dir.is_file() else by_name.get(entry.filename.lower())
+            part = catalog.partial_size(self.models_dir, entry) if local is None else 0
+            entries.append(entry.to_dict(local_path=local, partial_bytes=part))
+        return {"models_dir": str(self.models_dir), "models": entries}
+
+    def check_model(self, raw_path: Any) -> dict[str, Any]:
+        path = _abs_path(raw_path, "a model file")
+        exists = path.is_file()
+        is_gguf = _is_gguf(path) if exists else False
+        info = read_gguf_info(path) if (exists and is_gguf) else None
+        return {
+            "path": str(path),
+            "exists": exists,
+            "is_gguf": is_gguf,
+            "is_asr": bool(info.is_asr) if info is not None else False,
+            "size": _format_size(info.size_bytes) if info is not None else None,
+            "loaded": self.jobs.is_model_loaded(path) if exists else False,
+        }
+
+    def load_model(self, raw_path: Any) -> dict[str, Any]:
+        selected = self.select_model(raw_path, save_default=True)
+        path = _abs_path(raw_path, "a model file")
+        try:
+            eng_status = self.jobs.preload_model(path)
+        except JobError as exc:
+            raise ApiError(exc.status, str(exc)) from exc
+        return {
+            "engine": eng_status,
+            "model": selected["model"],
+            "warning": selected["warning"],
+        }
+
+    def start_download(self, model_id: Any, *, load: bool = True) -> dict[str, Any]:
+        if not isinstance(model_id, str) or not model_id.strip():
+            raise ApiError(400, "Please choose a catalog model to download.")
+        entry = catalog.get_catalog_model(model_id.strip())
+        if entry is None:
+            raise ApiError(404, f"Unknown model id: {model_id}")
+        by_name = self._known_local_by_filename()
+        in_dir = self.models_dir / entry.filename
+        existing = in_dir if in_dir.is_file() else by_name.get(entry.filename.lower())
+        try:
+            return self.downloads.start(entry.id, load=load, existing_local=existing)
+        except DownloadManagerError as exc:
+            raise ApiError(exc.status, exc.message) from exc
+
+    def cancel_download(self, download_id: str) -> dict[str, Any]:
+        try:
+            return self.downloads.cancel(download_id)
+        except DownloadManagerError as exc:
+            raise ApiError(exc.status, exc.message) from exc
+
+    def discard_download(self, model_id: Any) -> None:
+        if not isinstance(model_id, str) or not model_id.strip():
+            raise ApiError(400, "Missing model_id.")
+        try:
+            self.downloads.discard_partial(model_id.strip())
+        except DownloadManagerError as exc:
+            raise ApiError(exc.status, exc.message) from exc
+
+    def _on_download_done(self, _entry: catalog.CatalogModel, path: Path, should_load: bool) -> None:
+        with self._models_lock:
+            self._models = None
+        self.select_model(str(path), save_default=True)
+        if should_load:
+            self.jobs.preload_model(path)
 
     def list_models(self, refresh: bool = False) -> dict[str, Any]:
         with self._models_lock:
@@ -344,6 +494,7 @@ class UIApp:
             self._dialog_lock.release()
 
     def close(self) -> None:
+        self.downloads.shutdown()
         self.jobs.shutdown()
         self.uploads.cleanup_all()
 
@@ -505,15 +656,18 @@ class UIRequestHandler(BaseHTTPRequestHandler):
             self._send_error(500, f"Unexpected error: {exc}")
 
     def _serve_static(self, path: str) -> None:
-        entry = STATIC_FILES.get(path)
-        if entry is None:
+        resolved = _resolve_static_target(path)
+        if resolved is None:
             self._send_error(404, "Not found.")
             return
-        filename, ctype = entry
+        target, ctype = resolved
+        if not target.is_file():
+            self._send_error(404, "Not found.")
+            return
         try:
-            data = (STATIC_DIR / filename).read_bytes()
+            data = target.read_bytes()
         except OSError:
-            self._send_error(500, f"UI file {filename} is missing from the installation.")
+            self._send_error(500, f"UI file {target.name} could not be read.")
             return
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -531,8 +685,20 @@ class UIRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/models":
                 refresh = query.get("refresh", ["0"])[0] in ("1", "true", "yes")
                 return 200, app.list_models(refresh=refresh)
+            if path == "/api/models/check":
+                return 200, app.check_model(query.get("path", [""])[0])
+            if path == "/api/catalog":
+                return 200, app.list_catalog()
+            if path == "/api/downloads":
+                return 200, {"downloads": app.downloads.list_downloads()}
             if path == "/api/jobs":
                 return 200, {"jobs": app.jobs.list_jobs(), "busy": app.jobs.busy}
+            if path == "/api/log":
+                try:
+                    after = max(0, int(query.get("after", ["0"])[0]))
+                except ValueError as exc:
+                    raise ApiError(400, "Invalid after parameter.") from exc
+                return 200, app.logs.since(after)
 
         if method == "POST":
             if path == "/api/upload":
@@ -540,6 +706,16 @@ class UIRequestHandler(BaseHTTPRequestHandler):
             body = self._read_json()
             if path == "/api/models/select":
                 return 200, app.select_model(body.get("path"), bool(body.get("save_default")))
+            if path == "/api/models/load":
+                return 200, app.load_model(body.get("path"))
+            if path == "/api/downloads":
+                return 200, {"download": app.start_download(body.get("id"), load=bool(body.get("load", True)))}
+            if path == "/api/downloads/discard":
+                app.discard_download(body.get("model_id"))
+                return 200, {"ok": True}
+            m_dl = re.fullmatch(r"/api/downloads/([A-Za-z0-9_-]+)/cancel", path)
+            if m_dl:
+                return 200, {"download": app.cancel_download(m_dl.group(1)), "ok": True}
             if path == "/api/settings":
                 return 200, self._settings(body)
             if path == "/api/jobs":
@@ -568,6 +744,11 @@ class UIRequestHandler(BaseHTTPRequestHandler):
             "version": __version__,
             "platform": app.platform,
             "ffmpeg": ffmpeg_status(),
+            "native": native_status(),
+            "engine": app.jobs.engine_status(),
+            "models_dir": str(app.models_dir),
+            "host": HOST,
+            "port": self.server.port,
             "native_dialogs": dialogs.dialogs_available(app.platform),
             "media_exts": sorted(cli.MEDIA_EXTS),
             "settings": app.settings(),
@@ -644,6 +825,8 @@ def create_server(
     job_manager: Optional[JobManager] = None,
     discover_models: Optional[DiscoverFn] = None,
     config_path: Optional[Path] = None,
+    models_dir: Optional[Path] = None,
+    catalog_base_url: Optional[str] = None,
     upload_root: Optional[Path] = None,
     token: Optional[str] = None,
     platform: str = sys.platform,
@@ -654,6 +837,8 @@ def create_server(
         uploads=UploadStore(upload_root),
         discover_models=discover_models,
         config_path=config_path,
+        models_dir=models_dir,
+        catalog_base_url=catalog_base_url,
         platform=platform,
     )
     try:
