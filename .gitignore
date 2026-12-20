@@ -15,5 +15,21 @@ dist/
 .DS_Store
 
 # Front-end tooling (web/ builds into src/parakeet_batch/ui/static)
-web/node_modules/
+node_modules/
 web/dist/
+
+# Secrets, models, and local recordings/transcripts
+.env
+.env.*
+*.gguf
+*.gguf.part
+/*.opus
+/*.mp3
+/*.mp4
+/*.m4a
+/*.wav
+/*.mov
+/*.mkv
+/*.webm
+/*.txt
+/*.srt
