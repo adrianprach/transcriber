@@ -681,14 +681,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Error: could not start the UI server on port {args.port}: {exc}", file=sys.stderr)
         return 1
 
-    def _on_term(_signum: int, _frame: Any) -> None:
+    # Ctrl+C / SIGTERM stop the server once; repeats are ignored so they can't interrupt cleanup
+    # (e.g. while the model is being freed). Original handlers are restored on return.
+    stop_signals = (signal.SIGINT, signal.SIGTERM)
+    previous: dict = {}
+
+    def _on_stop(_signum: int, _frame: Any) -> None:
+        for sig in stop_signals:
+            signal.signal(sig, signal.SIG_IGN)
         raise KeyboardInterrupt
 
     if threading.current_thread() is threading.main_thread():
-        try:
-            signal.signal(signal.SIGTERM, _on_term)
-        except (ValueError, OSError):
-            pass
+        for sig in stop_signals:
+            try:
+                previous[sig] = signal.signal(sig, _on_stop)
+            except (ValueError, OSError):
+                pass
 
     print(f"parakeet-batch UI running at {server.url} (Ctrl+C to stop)", flush=True)
     if not args.no_browser:
@@ -701,7 +709,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except KeyboardInterrupt:
         print("\nStopping parakeet-batch UI...", file=sys.stderr)
     finally:
-        server.close()
+        try:
+            server.close()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
     return 0
 
 
