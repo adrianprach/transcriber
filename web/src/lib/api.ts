@@ -16,9 +16,9 @@ import type {
 
 const TOKEN_KEY = "parakeet-token";
 export const EXPIRED_MSG =
-  "This page has expired. Close it and run `parakeet-batch ui` again.";
+  "This page has expired. Close it and run `parakeet-batch` again.";
 export const OFFLINE_MSG =
-  "Can’t reach parakeet-batch. It may have been stopped — run `parakeet-batch ui` again.";
+  "Can’t reach parakeet-batch. It may have been stopped — run `parakeet-batch` again.";
 
 export class ApiError extends Error {
   readonly status: number;

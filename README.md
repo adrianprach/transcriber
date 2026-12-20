@@ -9,7 +9,7 @@ Fast offline batch transcription CLI for audio and video recordings, powered by 
 - **Fast long-audio chunking & overlap merging** — splits long recordings at quiet pauses (falling back to lowest-energy windows in continuous speech), runs batched GPU/Metal inference (`batch_size=4`, ~30s chunks), and aligns overlapping words via Smith-Waterman DP without dropped or duplicated words.
 - **Automatic GGUF discovery & saved choice** — without `--model`, scans `mdfind` (macOS), Hex/Handy model folders, `~/.cache/huggingface`, `~/.local/share/models`, `~/models`, and `./models`, filters out non-ASR GGUFs (e.g. `silero-vad`), prompts interactively, and saves your selection in `~/.config/parakeet-batch/config.json`.
 - **Flexible output formats** — writes `.txt` and `.srt` next to the input by default (or to `-o OUTDIR`), with optional `.json` containing cues, word timestamps, and timing metrics.
-- **Drag-and-drop window** — `parakeet-batch ui` opens a Svelte 5 + `@ui-sdk/svelte` local app served by the stdlib HTTP server: drop files, inspect/download models with a green loaded indicator, watch the terminal activity log, and save transcripts to your output folder.
+- **Drag-and-drop window** — just run `parakeet-batch`: it opens a Svelte 5 + `@ui-sdk/svelte` local app served by the stdlib HTTP server: drop files, inspect/download models with a green loaded indicator, watch the terminal activity log, and save transcripts to your output folder.
 
 ## Setup (macOS, Linux, Windows)
 
@@ -33,13 +33,21 @@ Run the setup script from the repository root. It checks what is already install
 
 (`install.sh` is kept as a thin wrapper around `./setup.sh`.)
 
+The setup script installs (or refreshes) the `parakeet-batch` command for your user with `uv tool install`, so afterwards it runs from any folder:
+
+```bash
+parakeet-batch            # opens the drag-and-drop UI in your browser
+```
+
+If the shell says the command is not found right after setup, open a new terminal (uv adds `~/.local/bin` to your PATH). To run from a source checkout without installing, prefix any command with `uv run`, e.g. `uv run parakeet-batch`.
+
 You can also run the checks and fetchers directly:
 
 ```bash
-uv run parakeet-batch doctor                  # check Python, engine, ffmpeg, model, optional Node
-uv run parakeet-batch fetch-engine            # download verified prebuilt transcribe.cpp 0.6.0 libs
-uv run parakeet-batch download-model --list   # list curated GGUF models with sizes
-uv run parakeet-batch download-model --set-default
+parakeet-batch doctor                  # check Python, engine, ffmpeg, model, optional Node
+parakeet-batch fetch-engine            # download verified prebuilt transcribe.cpp 0.6.0 libs
+parakeet-batch download-model --list   # list curated GGUF models with sizes
+parakeet-batch download-model --set-default
 ```
 
 ## Dependencies
@@ -56,14 +64,13 @@ uv run parakeet-batch download-model --set-default
 ## Desktop-style UI (drag & drop)
 
 ```bash
-parakeet-batch ui                    # opens the window in your default browser
-parakeet-batch-ui                    # same thing, as its own command
-uv run parakeet-batch ui             # from a source checkout, without installing
+parakeet-batch                       # opens the window in your default browser
 parakeet-batch ui --port 8765        # fixed port instead of a free one
 parakeet-batch ui --no-browser       # just print the link (open it yourself)
+uv run parakeet-batch                # from a source checkout, without installing
 ```
 
-The terminal prints `parakeet-batch UI running at http://127.0.0.1:PORT/?t=…`. Press Ctrl+C there to stop it (closing the tab does not stop the server). The single-file download starts the same window with `./parakeet-batch-macos-arm64 ui`, or on its own when launched without a terminal (for example double-clicked in a Linux file manager).
+The UI finds local models automatically and remembers your default. The terminal prints `parakeet-batch UI running at http://127.0.0.1:PORT/?t=…`. Press Ctrl+C there to stop it (closing the tab does not stop the server). When `parakeet-batch` runs with no arguments outside a terminal (from a script or pipe), it prints a short usage and exits with status 2 instead of starting a server; use `parakeet-batch ui` there if you really want one. The single-file download opens the same window when run with no arguments, including when it is double-clicked.
 
 What you get:
 
@@ -94,8 +101,8 @@ Each platform gets one self-contained executable. Python, the transcription engi
 ```bash
 chmod +x parakeet-batch-macos-arm64           # macOS/Linux, once
 xattr -d com.apple.quarantine parakeet-batch-macos-arm64   # macOS: if Gatekeeper blocks the download
-./parakeet-batch-macos-arm64 ui               # drag-and-drop window
-./parakeet-batch-macos-arm64                  # guided mode
+./parakeet-batch-macos-arm64                  # drag-and-drop window (also when double-clicked)
+./parakeet-batch-macos-arm64 cli              # guided mode
 ./parakeet-batch-macos-arm64 meeting.mp4      # direct mode
 ```
 
@@ -118,17 +125,17 @@ The bundled ffmpeg comes from [imageio-ffmpeg](https://github.com/imageio/imagei
 
 ```bash
 git clone <this repo> parakeet-batch && cd parakeet-batch
-./setup.sh                # macOS/Linux (or .\setup.ps1 on Windows)
-uv run parakeet-batch ui  # drag-and-drop window (or: uv run parakeet-batch)
+./setup.sh                # macOS/Linux (or .\setup.ps1 on Windows); installs the command
+parakeet-batch            # drag-and-drop window, from any folder
 ```
 
 ### Getting a model
 
-Download any `transcribe.cpp`-compatible ASR GGUF from [`handy-computer`](https://huggingface.co/handy-computer), e.g. [`parakeet-unified-en-0.6b-gguf`](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf) (English) or [`parakeet-tdt-0.6b-v3-gguf`](https://huggingface.co/handy-computer) (multilingual). Put it anywhere. The guided mode finds models in common folders (`~/models`, `~/.local/share/models`, `~/.cache/huggingface`, `./models`, Hex/Handy app folders, and Spotlight on macOS), or you can type or drag the `.gguf` path in.
+Download any `transcribe.cpp`-compatible ASR GGUF from [`handy-computer`](https://huggingface.co/handy-computer), e.g. [`parakeet-unified-en-0.6b-gguf`](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf) (English) or [`parakeet-tdt-0.6b-v3-gguf`](https://huggingface.co/handy-computer) (multilingual). Put it anywhere. The UI and guided mode find models in common folders (`~/models`, `~/.local/share/models`, `~/.cache/huggingface`, `./models`, Hex/Handy app folders, and Spotlight on macOS), or you can type or drag the `.gguf` path in.
 
 ## Guided (interactive) mode
 
-Run `parakeet-batch` with no arguments (or `parakeet-batch -i`):
+Run `parakeet-batch cli` (or `parakeet-batch -i`). `cli` accepts all the options below; with INPUT files it transcribes them directly, like plain `parakeet-batch INPUT...`.
 
 ```
 parakeet-batch — offline transcription (Ctrl+C to quit)
@@ -155,7 +162,7 @@ parakeet-batch a.m4a b.mp4 ~/Recordings/             # several files / folders, 
 parakeet-batch -m ~/models/model.gguf rec.wav -o ./transcripts --format txt,srt,json
 parakeet-batch --set-model ~/models/model.gguf       # save the default model without prompting
 parakeet-batch --choose-model rec.wav                # re-pick the default model from a list
-parakeet-batch ui [--port N] [--no-browser]          # start the drag-and-drop window instead
+parakeet-batch ui [--port N] [--no-browser]          # start the drag-and-drop window with options
 ```
 
 Without `--model`, the saved default is used. If there is none, you are asked to pick one (a terminal is needed).
@@ -164,11 +171,13 @@ Without `--model`, the saved default is used. If there is none, you are asked to
 
 | Option | Default | Description |
 | --- | --- | --- |
+| (no arguments) | | Start the drag-and-drop window (needs a terminal; otherwise prints usage and exits 2) |
+| `cli [OPTIONS]` | | Guided terminal mode (must be the first argument) |
 | `ui [--port N] [--no-browser]` | | Start the drag-and-drop window (must be the first argument) |
 | `doctor [--json]` | | Check Python, native engine, ffmpeg, default model, and optional Node/pnpm |
 | `fetch-engine [--force] [--dry-run] [--from-file TGZ]` | | Download and verify prebuilt `transcribe.cpp` native libraries |
 | `download-model [ID] [--list] [--set-default] [--dir DIR]` | `parakeet-unified-en-0.6b-q8_0` | Download a curated GGUF model (resumes `.part` files) |
-| `INPUT...` | none, which starts guided mode (the single-file binary opens the UI instead when there is no terminal) | Audio/video files or folders |
+| `INPUT...` | none: guided mode when other options are given | Audio/video files or folders |
 | `-i, --interactive` | `false` | Start guided mode |
 | `-m, --model PATH` | saved default | ASR GGUF model for this run |
 | `--set-model PATH` | | Save the default model and exit |
@@ -216,6 +225,8 @@ Chunked batched inference (`30s`, `batch_size=4`) avoids quadratic `O(T^2)` full
 ```bash
 uv run pytest -v
 ```
+
+Set `PARAKEET_UI_NO_BROWSER=1` to start the UI (including bare `parakeet-batch`) without opening a browser, e.g. for smoke tests.
 
 Set `PARAKEET_TEST_MODEL=/path/to/model.gguf` to point the integration smoke test at a specific local model (otherwise it uses the saved config or first discovered ASR GGUF, skipping cleanly if none is present).
 
