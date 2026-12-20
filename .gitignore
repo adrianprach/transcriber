@@ -18,6 +18,10 @@ dist/
 node_modules/
 web/dist/
 
+# Local coding-agent notes and skills
+.claude/
+AGENTS.md
+
 # Secrets, models, and local recordings/transcripts
 .env
 .env.*

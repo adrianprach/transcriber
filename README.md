@@ -244,35 +244,41 @@ Set `PARAKEET_TEST_MODEL=/path/to/model.gguf` to point the integration smoke tes
 
 ## Changelog
 
-Commits on `feature/ui` since `main`, newest first.
+Commits on `main` since the baseline (`9262ef5`), newest first.
+
+**Repository cleanup and merge**
+
+- *(this commit)* repo: stop tracking `.claude/` and `AGENTS.md`, refresh changelog hashes
+- `4931ac2` Merge pull request #1 from adrianprach/feature/ui
+- `3ec51c8` gitignore: ignore secrets, GGUF models, and local recordings/transcripts in the repo root
 
 **One-command launch and demo**
 
-- *(this commit)* docs: add the UI demo GIF and this changelog
-- `eb3a40f` cli: open the UI on bare `parakeet-batch`, move guided mode to `parakeet-batch cli`
+- `4ea9637` docs: add UI demo GIF and a feature/ui changelog to the README
+- `f87f65f` cli: open the UI on bare `parakeet-batch`, move guided mode to `parakeet-batch cli`
 
 **Prebuilt engine, model catalog, setup scripts and Svelte UI**
 
-- `0e0ef05` web, ui: polish model path wrapping and clean CSS comments
-- `ba810d8` docs: document simplified dependencies, setup scripts, model downloads, and Svelte UI
-- `4f1207e` web, ui: implement Svelte 5 + ui-sdk editorial/terminal UI and build static assets
-- `6226c36` setup: add interactive cross-platform `setup.sh` and `setup.ps1`
-- `f724661` models, ui: add curated GGUF catalog, resumable downloads, model load state, and log API
-- `77a30e2` engine, deps: add prebuilt `fetch-engine`, `doctor` check, and simplify packaging
+- `9672269` web, ui: polish model path wrapping and clean CSS comments
+- `90f4bd4` docs: document simplified dependencies, setup scripts, model downloads, and Svelte UI
+- `2a48946` web, ui: implement Svelte 5 + ui-sdk editorial/terminal UI and build static assets
+- `8cc3a0c` setup: add interactive cross-platform `setup.sh` and `setup.ps1`
+- `04b899f` models, ui: add curated GGUF catalog, resumable downloads, model load state, and log API
+- `b9ff4b3` engine, deps: add prebuilt `fetch-engine`, `doctor` check, and simplify packaging
 
 **transcribe.cpp 0.6.0 and front-end framework**
 
-- `840826c` web: set up Svelte 5 + Vite + TypeScript front end with ui-sdk
-- `e07068f` web: remove the React front-end scaffold (owner asked for Svelte instead)
-- `00c4f97` web: set up React 19 + Vite + TypeScript front end with ui-sdk
-- `9311b09` engine: support transcribe.cpp 0.6.0 prebuilt libraries
+- `938048c` web: set up Svelte 5 + Vite + TypeScript front end with ui-sdk
+- `dabd36c` web: remove the React front-end scaffold (owner asked for Svelte instead)
+- `3b3c8b2` web: set up React 19 + Vite + TypeScript front end with ui-sdk
+- `84f8e20` engine: support transcribe.cpp 0.6.0 prebuilt libraries
 
 **Drag-and-drop UI**
 
-- `1b1af50` ui: stop cleanly on repeated Ctrl+C / SIGTERM
-- `8f154a4` docs: document the drag-and-drop UI and why it is a local web UI
-- `9481fd8` packaging: bundle UI in the single-file binary, open it on double-click
-- `42dd340` tests: cover UI server, job queue, dialogs and `ui` CLI dispatch
-- `c0dfdac` ui: add drag-and-drop front end (vanilla HTML/CSS/JS, no build step)
-- `939447f` ui: add local web UI backend (stdlib HTTP server, job queue, native pickers)
-- `ee5b5eb` cli: expose `transcribe_one` with a progress hook and `output_paths_for`
+- `4000dd2` ui: stop cleanly on repeated Ctrl+C / SIGTERM
+- `8b68a4b` docs: document the drag-and-drop UI and why it is a local web UI
+- `7861382` packaging: bundle UI in the single-file binary, open it on double-click
+- `4126dd4` tests: cover UI server, job queue, dialogs and `ui` CLI dispatch
+- `c917a8a` ui: add drag-and-drop front end (vanilla HTML/CSS/JS, no build step)
+- `becb4bb` ui: add local web UI backend (stdlib HTTP server, job queue, native pickers)
+- `3869876` cli: expose `transcribe_one` with a progress hook and `output_paths_for`
