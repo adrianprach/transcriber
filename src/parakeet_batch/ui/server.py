@@ -93,8 +93,12 @@ def sanitize_filename(raw: str) -> str:
     if not name:
         return ""
     stem, ext = os.path.splitext(name)
-    if len(name) > 200:
-        name = stem[: 200 - len(ext)] + ext
+    # Most filesystems cap a name at 255 *bytes*; keep well under it, measured in UTF-8.
+    while len(name) > 200 or len(name.encode("utf-8")) > 200:
+        if not stem:
+            return ""
+        stem = stem[:-1]
+        name = stem + ext
     return name
 
 
