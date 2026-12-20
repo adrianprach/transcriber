@@ -336,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="parakeet-batch",
         description=(
             "Offline batch audio/video transcription powered by transcribe.cpp + GGUF ASR models. "
-            "Run with no arguments for an interactive guided mode."
+            "Run with no arguments for an interactive guided mode, or `parakeet-batch ui` for the drag-and-drop window."
         ),
     )
     parser.add_argument(
@@ -427,6 +427,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args and raw_args[0] == "ui" and not Path("ui").exists():
+        from .ui.server import main as ui_main
+
+        return ui_main(raw_args[1:])
+
     parser = build_parser()
     args = parser.parse_args(argv)
 

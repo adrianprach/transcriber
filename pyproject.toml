@@ -19,11 +19,13 @@ dev = ["pytest>=7"]
 
 [project.scripts]
 parakeet-batch = "parakeet_batch.cli:main"
+parakeet-batch-ui = "parakeet_batch.ui.server:main"
 
 [tool.uv]
 cache-keys = [
   { file = "pyproject.toml" },
   { file = "src/parakeet_batch/**/*.py" },
+  { file = "src/parakeet_batch/ui/static/*" },
   { file = "src/parakeet_batch/_native/*.dylib" },
 ]
 
@@ -34,7 +36,7 @@ include-package-data = false
 where = ["src"]
 
 [tool.setuptools.package-data]
-parakeet_batch = ["_native/*.dylib", "_native/*.so*"]
+parakeet_batch = ["_native/*.dylib", "_native/*.so*", "ui/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
