@@ -63,3 +63,89 @@ def test_cli_writes_outputs_next_to_input_and_custom_outdir(tmp_path: Path, monk
     data = json.loads((out_dir / "call.json").read_text(encoding="utf-8"))
     assert data["text"] == "Hello world."
     assert data["backend"] == "MTL0"
+
+
+class _FakeStdin:
+    def __init__(self, tty: bool) -> None:
+        self._tty = tty
+
+    def isatty(self) -> bool:
+        return self._tty
+
+
+def _patch_ui_main(monkeypatch) -> list:
+    from parakeet_batch.ui import server as ui_server
+
+    calls: list = []
+
+    def fake_ui_main(argv=None) -> int:
+        calls.append(list(argv) if argv is not None else None)
+        return 7
+
+    monkeypatch.setattr(ui_server, "main", fake_ui_main)
+    return calls
+
+
+def test_ui_subcommand_dispatches_remaining_args(tmp_path: Path, monkeypatch) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["ui", "--port", "8765", "--no-browser"]) == 7
+    assert calls == [["--port", "8765", "--no-browser"]]
+
+
+def test_file_named_ui_is_treated_as_input(tmp_path: Path, monkeypatch) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ui").write_bytes(b"not really audio")
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"GGUF")
+    seen: dict = {}
+
+    def fake_transcribe_files(inputs, opts) -> int:
+        seen["inputs"] = list(inputs)
+        seen["model"] = opts.model_path
+        return 0
+
+    monkeypatch.setattr(cli, "transcribe_files", fake_transcribe_files)
+    assert cli.main(["ui", "--model", str(model)]) == 0
+    assert calls == []
+    assert seen["inputs"] == [(tmp_path / "ui").resolve()]
+    assert seen["model"] == model.resolve()
+
+
+def test_frozen_binary_no_args_without_tty_starts_ui(monkeypatch) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.setattr(cli.sys, "stdin", _FakeStdin(tty=False))
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    assert cli.main([]) == 7
+    assert calls == [[]]
+
+
+def test_no_args_without_tty_errors_when_not_frozen(monkeypatch) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.setattr(cli.sys, "stdin", _FakeStdin(tty=False))
+    monkeypatch.delattr(cli.sys, "frozen", raising=False)
+    with pytest.raises(SystemExit) as exc:
+        cli.main([])
+    assert exc.value.code == 2
+    assert calls == []
+
+
+def test_interactive_flag_without_tty_still_errors(monkeypatch, capsys) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.setattr(cli.sys, "stdin", _FakeStdin(tty=False))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["-i"])
+    assert exc.value.code == 2
+    assert calls == []
+    assert "needs a terminal" in capsys.readouterr().err
+
+
+def test_no_args_with_tty_starts_interactive_mode(monkeypatch) -> None:
+    calls = _patch_ui_main(monkeypatch)
+    monkeypatch.setattr(cli.sys, "stdin", _FakeStdin(tty=True))
+    import parakeet_batch.interactive as interactive
+
+    monkeypatch.setattr(interactive, "run_interactive", lambda opts, cli_model=None: 5)
+    assert cli.main([]) == 5
+    assert calls == []
