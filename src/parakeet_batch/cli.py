@@ -336,7 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="parakeet-batch",
         description=(
             "Offline batch audio/video transcription powered by transcribe.cpp + GGUF ASR models. "
-            "Run with no arguments for an interactive guided mode, or `parakeet-batch ui` for the drag-and-drop window."
+            "Run with no arguments for guided mode, or use subcommands: "
+            "`ui`, `fetch-engine`, `download-model`, `doctor`."
         ),
     )
     parser.add_argument(
@@ -435,10 +436,24 @@ def _stdin_is_tty() -> bool:
 
 def main(argv: Sequence[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
-    if raw_args and raw_args[0] == "ui" and not Path("ui").exists():
-        from .ui.server import main as ui_main
+    if raw_args and not Path(raw_args[0]).exists():
+        cmd = raw_args[0]
+        if cmd == "ui":
+            from .ui.server import main as ui_main
 
-        return ui_main(raw_args[1:])
+            return ui_main(raw_args[1:])
+        if cmd == "fetch-engine":
+            from .fetch_engine import main as fetch_engine_main
+
+            return fetch_engine_main(raw_args[1:])
+        if cmd == "download-model":
+            from .catalog import main as download_model_main
+
+            return download_model_main(raw_args[1:])
+        if cmd == "doctor":
+            from .doctor import main as doctor_main
+
+            return doctor_main(raw_args[1:])
     if not raw_args and getattr(sys, "frozen", False) and not _stdin_is_tty():
         # Single-file binary started without arguments or a terminal (e.g. double-clicked in a
         # Linux file manager): guided mode can't work, so open the drag-and-drop UI instead.
