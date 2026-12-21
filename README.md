@@ -82,7 +82,7 @@ What you get:
 - **01 Model:** lists local ASR models discovered on this machine plus a small curated list of supported GGUF models available to download (`Parakeet Unified EN 0.6B Q8_0/Q4_K_M`, `Parakeet TDT 0.6B v3`, `Whisper Large v3 Turbo`, `SenseVoice Small`). Shows a green **Loaded and ready** box once loaded, or a **Not on disk** card with **Download and load** (resumable `.part` downloads saved to `~/.local/share/models/parakeet-batch`, or `$PARAKEET_MODELS_DIR`, which discovery already scans). **Use another .gguf file…** points at any custom `.gguf` file.
 - **02 Output:** `~/Transcripts` by default (created when first needed), changeable with **Change…**, plus `.txt` / `.srt` / `.json` checkboxes (at least one always stays selected). Last-used folder and formats are saved in `~/.config/parakeet-batch/config.json` (`ui_output_dir`, `ui_formats`).
 - **Queue & activity log:** thin per-file progress bars, plain error messages, queued-job cancel and **Clear finished**, **Open output folder**, and a dark terminal log panel with a blinking cursor (respects `prefers-reduced-motion`).
-- **Themes & accessibility:** **Paper** (light: `#F6F4EF` paper, `#1F1E1C` ink, `#2456C9` blue accent), **Graphite** (dark: `#1B1A19`, `#EDEBE6` ink, `#8AB4F8` blue accent) and **Auto** (follows the OS). Inter for text, JetBrains Mono for paths, labels and the log; numbered `01 / MODEL` section labels, thin rules and a dot-grid divider. Green is reserved for **Loaded and ready** and **done**. Text meets WCAG AA (≥ 4.5:1) in both themes, with keyboard navigation via `@ui-sdk/svelte` and full accessible labels.
+- **Themes & accessibility:** **Graphite** (dark, the default: `#1B1A19`, `#EDEBE6` ink, `#8AB4F8` blue accent), **Paper** (light: `#F6F4EF` paper, `#1F1E1C` ink, `#2456C9` blue accent) and **Auto** (follows the OS). Your choice is remembered in the browser. Inter for text, JetBrains Mono for paths, labels and the log; numbered `01 / MODEL` section labels, thin rules and a dot-grid divider. Green is reserved for **Loaded and ready** and **done**. Text meets WCAG AA (≥ 4.5:1) in both themes, with keyboard navigation via `@ui-sdk/svelte` and full accessible labels.
 
 | Paper | Graphite |
 | --- | --- |
@@ -250,9 +250,13 @@ Set `PARAKEET_TEST_MODEL=/path/to/model.gguf` to point the integration smoke tes
 
 Commits on `main` since the baseline (`9262ef5`), newest first.
 
+**Graphite by default**
+
+- *(this commit)* web, ui: open in the Graphite (dark) theme by default
+
 **Paper / Graphite restyle**
 
-- *(this commit)* docs: add the restyle to the changelog
+- `1e10821` docs: add the Paper/Graphite restyle to the README changelog
 - `8eeebf1` web, ui: restyle to Paper/Graphite themes with a blue accent and Inter
 
 **Repository cleanup and merge**

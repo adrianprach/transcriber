@@ -189,12 +189,13 @@ describe("parakeet-batch Svelte UI", () => {
 
     const actResult = await agent.act({
       steps: [
-        { ref: "Color theme", action: "setValue", args: ["Graphite"] },
+        { ref: "Color theme", action: "setValue", args: ["Paper"] },
         { ref: "Speech model", action: "setValue", args: ["Parakeet TDT 0.6B v3 (Q8_0) · 705 MB (not on disk)"] },
       ],
     });
     expect(actResult.ok, actResult.error?.message).toBe(true);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(localStorage.getItem("parakeet-theme")).toBe("light");
     await screen.findByText("Not on disk");
 
     const downloadBtn = await screen.findByRole("button", { name: "Download and load" });
@@ -227,5 +228,28 @@ describe("parakeet-batch Svelte UI", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.url === "/api/jobs")).toBe(true);
     });
+  });
+
+  it("opens in Graphite when no theme is saved", async () => {
+    vi.stubGlobal("fetch", createFetchMock().mock);
+
+    render(App);
+    await screen.findByText("Loaded and ready");
+
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(screen.getByText("Graphite").closest('[data-slot="segmented-control-item"]')?.hasAttribute("data-checked")).toBe(true);
+  });
+
+  it.each([
+    ["light", "light"],
+    ["system", null],
+  ])("keeps a saved %s theme", async (saved, attr) => {
+    localStorage.setItem("parakeet-theme", saved);
+    vi.stubGlobal("fetch", createFetchMock().mock);
+
+    render(App);
+    await screen.findByText("Loaded and ready");
+
+    expect(document.documentElement.getAttribute("data-theme")).toBe(attr);
   });
 });

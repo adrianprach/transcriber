@@ -41,7 +41,7 @@ function loadStoredTheme(): ThemeChoice {
   } catch {
     // Storage unavailable.
   }
-  return "system";
+  return "dark";
 }
 
 function applyThemeAttr(theme: ThemeChoice): void {
@@ -70,7 +70,7 @@ export class AppStore {
   selectedModelKey = $state<string | null>(null);
   outputDir = $state<string>("");
   formats = $state<OutputFormat[]>(["txt", "srt"]);
-  theme = $state<ThemeChoice>("system");
+  theme = $state<ThemeChoice>("dark");
 
   offline = $state<boolean>(false);
   expired = $state<boolean>(false);

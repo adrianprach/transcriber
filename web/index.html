@@ -1,9 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      // Apply the saved theme before first paint so Paper/Auto users don't see a Graphite flash.
+      try {
+        var saved = localStorage.getItem("parakeet-theme");
+        if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+        else if (saved === "system") document.documentElement.removeAttribute("data-theme");
+      } catch (e) {}
+    </script>
     <meta name="referrer" content="no-referrer" />
     <title>parakeet-batch</title>
     <link

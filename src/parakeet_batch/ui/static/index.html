@@ -1,9 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      // Apply the saved theme before first paint so Paper/Auto users don't see a Graphite flash.
+      try {
+        var saved = localStorage.getItem("parakeet-theme");
+        if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+        else if (saved === "system") document.documentElement.removeAttribute("data-theme");
+      } catch (e) {}
+    </script>
     <meta name="referrer" content="no-referrer" />
     <title>parakeet-batch</title>
     <link
@@ -11,7 +19,7 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232456C9'/%3E%3Cg stroke='%23F6F4EF' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M9 13v6M14 9v14M19 11.5v9M24 14v4'/%3E%3C/g%3E%3C/svg%3E"
     />
-    <script type="module" crossorigin src="/assets/index-bj2VKjEv.js"></script>
+    <script type="module" crossorigin src="/assets/index-8GWzmAWv.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-C7csQxwE.css">
   </head>
   <body>
